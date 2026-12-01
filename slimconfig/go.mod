@@ -1,6 +1,6 @@
 module github.com/agntcy/slim-otel/slimconfig
 
-go 1.26.1
+go 1.26.11
 
 require (
 	github.com/agntcy/slim-bindings-go/v3 v3.4.0

@@ -1,6 +1,6 @@
 module github.com/agntcy/slim-otel/sdkexporter
 
-go 1.26.1
+go 1.26.11
 
 replace github.com/agntcy/slim-otel => ../
 
