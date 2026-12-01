@@ -35,7 +35,7 @@ vars:
         tr '\n' ' '
 
 env:
-  GOTOOLCHAIN: "go1.26.0+auto"
+  GOTOOLCHAIN: "go1.26.11+auto"
 
 tasks:
   default:
