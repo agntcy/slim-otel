@@ -14,7 +14,7 @@ import (
 	mpb "go.opentelemetry.io/proto/otlp/metrics/v1"
 	"google.golang.org/protobuf/proto"
 
-	slim "github.com/agntcy/slim-bindings-go"
+	slim "github.com/agntcy/slim-bindings-go/v3"
 	slimcommon "github.com/agntcy/slim-otel/internal/slim"
 	"github.com/agntcy/slim-otel/sdkexporter/internal/otlp/metrictransform"
 )

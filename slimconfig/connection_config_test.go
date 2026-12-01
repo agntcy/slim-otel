@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	slim "github.com/agntcy/slim-bindings-go"
+	slim "github.com/agntcy/slim-bindings-go/v3"
 )
 
 // Helper functions for creating pointer values

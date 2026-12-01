@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	slim "github.com/agntcy/slim-bindings-go"
+	slim "github.com/agntcy/slim-bindings-go/v3"
 	"github.com/agntcy/slim-otel/slimconfig"
 )
 

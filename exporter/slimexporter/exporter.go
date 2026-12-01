@@ -14,7 +14,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.uber.org/zap"
 
-	slim "github.com/agntcy/slim-bindings-go"
+	slim "github.com/agntcy/slim-bindings-go/v3"
 	slimcommon "github.com/agntcy/slim-otel/internal/slim"
 	"github.com/agntcy/slim-otel/slimconfig"
 )
@@ -91,9 +91,13 @@ func createSessionsAndInvite(
 
 		// setup standard session config
 		interval := time.Millisecond * defaultIntervalMs
+		var mlsSettings *slim.MlsSettings
+		if config.MlsEnabled {
+			mlsSettings = &slim.MlsSettings{HeaderIntegrityValidationPercent: 100}
+		}
 		sessionConfig := slim.SessionConfig{
 			SessionType: slim.SessionTypeGroup,
-			EnableMls:   config.MlsEnabled,
+			MlsSettings: mlsSettings,
 			MaxRetries:  &[]uint32{defaultMaxRetries}[0],
 			Interval:    &interval,
 			Metadata:    make(map[string]string),

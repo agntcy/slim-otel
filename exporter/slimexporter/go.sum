@@ -1,5 +1,5 @@
-github.com/agntcy/slim-bindings-go v1.2.0 h1:ggVHse9e1DYNMQttippgoKkwJDCy5paXGCJuEOMOGGg=
-github.com/agntcy/slim-bindings-go v1.2.0/go.mod h1:XK0Ing+REEl8xG79HTMx52XzWK2THuTQA+Y7JTAn428=
+github.com/agntcy/slim-bindings-go/v3 v3.4.0 h1:USraFchmgDx+tqjhoEn1zfsYotE4GrSXIe2YdBoALq0=
+github.com/agntcy/slim-bindings-go/v3 v3.4.0/go.mod h1:qOrzl6NkLQlvsy4RD4t8v6/NskBRilGG1vDdCLbcF50=
 github.com/cenkalti/backoff/v5 v5.0.3 h1:ZN+IMa753KfX5hd8vVaMixjnqRZ3y8CuJKRKj1xcsSM=
 github.com/cenkalti/backoff/v5 v5.0.3/go.mod h1:rkhZdG3JZukswDf7f0cwqPNk4K0sa+F97BxZthm/crw=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=

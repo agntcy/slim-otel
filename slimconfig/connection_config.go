@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	slim "github.com/agntcy/slim-bindings-go"
+	slim "github.com/agntcy/slim-bindings-go/v3"
 )
 
 // ConnectionConfig defines the SLIM endpoint connection configuration
