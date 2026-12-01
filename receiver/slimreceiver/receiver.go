@@ -283,6 +283,10 @@ func (r *slimReceiver) Shutdown(ctx context.Context) error {
 		r.cancelFunc()
 	}
 
+	if r.app == nil {
+		return nil
+	}
+
 	// remove all sessions
 	r.sessions.DeleteAll(ctx, r.app)
 
