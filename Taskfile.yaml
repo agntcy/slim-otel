@@ -74,6 +74,35 @@ tasks:
         vars:
           CMD: go mod tidy
 
+  # release tasks (multimod)
+  # Release flow:
+  #   1. set the new version in versions.yaml
+  #   2. task multimod:prerelease  (creates branch + commit bumping go.mod files)
+  #   3. open PR, merge it
+  #   4. task multimod:tag COMMIT=<merge commit sha>, then push the tags
+  multimod:verify:
+    desc: Verify versions.yaml module sets
+    deps:
+      - tools
+    cmds:
+      - "{{.TOOLS_INSTALL_DIR}}/multimod verify"
+
+  multimod:prerelease:
+    desc: Bump module versions from versions.yaml on a new prerelease branch
+    deps:
+      - tools
+    cmds:
+      - "{{.TOOLS_INSTALL_DIR}}/multimod prerelease --module-set-names slim-otel"
+
+  multimod:tag:
+    desc: "Tag all modules at a commit: task multimod:tag COMMIT=<sha>"
+    deps:
+      - tools
+    requires:
+      vars: [COMMIT]
+    cmds:
+      - "{{.TOOLS_INSTALL_DIR}}/multimod tag --module-set-name slim-otel --commit-hash {{.COMMIT}} --print-tags"
+
   lint:
     desc: Run go linter
     deps:

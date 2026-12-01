@@ -1,0 +1,20 @@
+# Copyright AGNTCY Contributors (https://github.com/agntcy)
+# SPDX-License-Identifier: Apache-2.0
+
+# Module sets used by multimod (go.opentelemetry.io/build-tools/multimod)
+# to version and release the modules in this repository.
+module-sets:
+  slim-otel:
+    version: v0.3.1
+    modules:
+      - github.com/agntcy/slim-otel
+      - github.com/agntcy/slim-otel/exporter/slimexporter
+      - github.com/agntcy/slim-otel/internal/sharedcomponent
+      - github.com/agntcy/slim-otel/receiver/slimreceiver
+      - github.com/agntcy/slim-otel/sdkexporter
+      - github.com/agntcy/slim-otel/slimconfig
+
+# Modules that are not released.
+excluded-modules:
+  - github.com/agntcy/slim-otel/internal/tools
+  - github.com/agntcy/slim-otel/sdkexporter/example
