@@ -100,7 +100,7 @@ func LogRecord(record log.Record) *lpb.LogRecord {
 		Flags:                uint32(record.TraceFlags()),
 		// TODO: DroppedAttributesCount: /* ... */,
 	}
-	record.WalkAttributes(func(kv api.KeyValue) bool {
+	record.WalkAttributes(func(kv attribute.KeyValue) bool {
 		r.Attributes = append(r.Attributes, LogAttr(kv))
 		return true
 	})
@@ -258,8 +258,8 @@ func stringSliceValues(vals []string) []*cpb.AnyValue {
 	return converted
 }
 
-// LogAttrs transforms a slice of [api.KeyValue] into OTLP key-values.
-func LogAttrs(attrs []api.KeyValue) []*cpb.KeyValue {
+// LogAttrs transforms a slice of [attribute.KeyValue] into OTLP key-values.
+func LogAttrs(attrs []attribute.KeyValue) []*cpb.KeyValue {
 	if len(attrs) == 0 {
 		return nil
 	}
@@ -271,16 +271,16 @@ func LogAttrs(attrs []api.KeyValue) []*cpb.KeyValue {
 	return out
 }
 
-// LogAttr transforms an [api.KeyValue] into an OTLP key-value.
-func LogAttr(attr api.KeyValue) *cpb.KeyValue {
+// LogAttr transforms an [attribute.KeyValue] into an OTLP key-value.
+func LogAttr(attr attribute.KeyValue) *cpb.KeyValue {
 	return &cpb.KeyValue{
-		Key:   attr.Key,
+		Key:   string(attr.Key),
 		Value: LogAttrValue(attr.Value),
 	}
 }
 
-// LogAttrValues transforms a slice of [api.Value] into an OTLP []AnyValue.
-func LogAttrValues(vals []api.Value) []*cpb.AnyValue {
+// LogAttrValues transforms a slice of [attribute.Value] into an OTLP []AnyValue.
+func LogAttrValues(vals []attribute.Value) []*cpb.AnyValue {
 	if len(vals) == 0 {
 		return nil
 	}
@@ -292,37 +292,45 @@ func LogAttrValues(vals []api.Value) []*cpb.AnyValue {
 	return out
 }
 
-// LogAttrValue transforms an [api.Value] into an OTLP AnyValue.
-func LogAttrValue(v api.Value) *cpb.AnyValue {
+// LogAttrValue transforms an [attribute.Value] into an OTLP AnyValue.
+func LogAttrValue(v attribute.Value) *cpb.AnyValue {
 	av := new(cpb.AnyValue)
-	switch v.Kind() {
-	case api.KindBool:
+	switch v.Type() {
+	case attribute.BOOL:
 		av.Value = &cpb.AnyValue_BoolValue{
 			BoolValue: v.AsBool(),
 		}
-	case api.KindInt64:
+	case attribute.INT64:
 		av.Value = &cpb.AnyValue_IntValue{
 			IntValue: v.AsInt64(),
 		}
-	case api.KindFloat64:
+	case attribute.FLOAT64:
 		av.Value = &cpb.AnyValue_DoubleValue{
 			DoubleValue: v.AsFloat64(),
 		}
-	case api.KindString:
+	case attribute.STRING:
 		av.Value = &cpb.AnyValue_StringValue{
 			StringValue: v.AsString(),
 		}
-	case api.KindBytes:
+	case attribute.BYTESLICE:
 		av.Value = &cpb.AnyValue_BytesValue{
-			BytesValue: v.AsBytes(),
+			BytesValue: v.AsByteSlice(),
 		}
-	case api.KindSlice:
+	case attribute.SLICE:
 		av.Value = &cpb.AnyValue_ArrayValue{
 			ArrayValue: &cpb.ArrayValue{
 				Values: LogAttrValues(v.AsSlice()),
 			},
 		}
-	case api.KindMap:
+	case attribute.BOOLSLICE:
+		av.Value = typedSlice(v.AsBoolSlice(), attribute.BoolValue)
+	case attribute.INT64SLICE:
+		av.Value = typedSlice(v.AsInt64Slice(), attribute.Int64Value)
+	case attribute.FLOAT64SLICE:
+		av.Value = typedSlice(v.AsFloat64Slice(), attribute.Float64Value)
+	case attribute.STRINGSLICE:
+		av.Value = typedSlice(v.AsStringSlice(), attribute.StringValue)
+	case attribute.MAP:
 		av.Value = &cpb.AnyValue_KvlistValue{
 			KvlistValue: &cpb.KeyValueList{
 				Values: LogAttrs(v.AsMap()),
@@ -334,6 +342,17 @@ func LogAttrValue(v api.Value) *cpb.AnyValue {
 		}
 	}
 	return av
+}
+
+// typedSlice transforms a typed slice into an OTLP array value.
+func typedSlice[T any](vals []T, conv func(T) attribute.Value) *cpb.AnyValue_ArrayValue {
+	out := make([]attribute.Value, 0, len(vals))
+	for _, v := range vals {
+		out = append(out, conv(v))
+	}
+	return &cpb.AnyValue_ArrayValue{
+		ArrayValue: &cpb.ArrayValue{Values: LogAttrValues(out)},
+	}
 }
 
 // SeverityNumber transforms a [log.Severity] into an OTLP SeverityNumber.

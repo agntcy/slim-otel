@@ -15,7 +15,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	otellog "go.opentelemetry.io/otel/log"
-	"go.opentelemetry.io/otel/log/global"
 	"go.opentelemetry.io/otel/metric"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -113,7 +112,7 @@ func main() {
 		)),
 		sdklog.WithResource(res),
 	)
-	global.SetLoggerProvider(lp)
+	otel.SetLoggerProvider(lp)
 
 	// Register providers with the exporter so that exporter.Shutdown() flushes
 	// each provider's pipeline (batch processors) before closing sub-exporters.
@@ -127,7 +126,7 @@ func main() {
 	// Get a tracer, meter, and logger
 	tracer := otel.Tracer("example-service")
 	meter := otel.Meter("example-service")
-	logger := global.GetLoggerProvider().Logger("example-service")
+	logger := otel.GetLoggerProvider().Logger("example-service")
 
 	// Create metrics
 	requestCounter, err := meter.Int64Counter(
@@ -241,10 +240,10 @@ func handleRequest(
 	logRecord := otellog.Record{}
 	logRecord.SetTimestamp(time.Now())
 	logRecord.SetSeverity(otellog.SeverityInfo)
-	logRecord.SetBody(otellog.StringValue("HTTP request received"))
+	logRecord.SetBody(attribute.StringValue("HTTP request received"))
 	logRecord.AddAttributes(
-		otellog.String("http.method", method),
-		otellog.String("http.route", endpoint),
+		attribute.String("http.method", method),
+		attribute.String("http.route", endpoint),
 	)
 	logger.Emit(spanCtx, logRecord)
 
@@ -257,7 +256,7 @@ func handleRequest(
 	debugLog := otellog.Record{}
 	debugLog.SetTimestamp(time.Now())
 	debugLog.SetSeverity(otellog.SeverityDebug)
-	debugLog.SetBody(otellog.StringValue("Authentication completed"))
+	debugLog.SetBody(attribute.StringValue("Authentication completed"))
 	logger.Emit(spanCtx, debugLog)
 
 	// CHILD SPAN 2: Database query with attributes
@@ -283,21 +282,21 @@ func handleRequest(
 	switch {
 	case statusCode >= 500:
 		resultLog.SetSeverity(otellog.SeverityError)
-		resultLog.SetBody(otellog.StringValue("Request failed with server error"))
+		resultLog.SetBody(attribute.StringValue("Request failed with server error"))
 		span.SetStatus(codes.Error, "server error")
 	case statusCode >= 400:
 		resultLog.SetSeverity(otellog.SeverityWarn)
-		resultLog.SetBody(otellog.StringValue("Request failed with client error"))
+		resultLog.SetBody(attribute.StringValue("Request failed with client error"))
 		span.SetStatus(codes.Error, "client error")
 	default:
 		resultLog.SetSeverity(otellog.SeverityInfo)
-		resultLog.SetBody(otellog.StringValue("Request completed successfully"))
+		resultLog.SetBody(attribute.StringValue("Request completed successfully"))
 		span.SetStatus(codes.Ok, "request completed")
 	}
 	resultLog.AddAttributes(
-		otellog.Int("http.status_code", statusCode),
-		otellog.String("http.method", method),
-		otellog.String("http.route", endpoint),
+		attribute.Int("http.status_code", statusCode),
+		attribute.String("http.method", method),
+		attribute.String("http.route", endpoint),
 	)
 	logger.Emit(spanCtx, resultLog)
 
