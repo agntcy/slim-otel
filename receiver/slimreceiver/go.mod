@@ -1,6 +1,6 @@
 module github.com/agntcy/slim-otel/receiver/slimreceiver
 
-go 1.26.1
+go 1.26.11
 
 replace github.com/agntcy/slim-otel => ../../
 
@@ -9,7 +9,7 @@ replace github.com/agntcy/slim-otel/slimconfig => ../../slimconfig
 replace github.com/agntcy/slim-otel/internal/sharedcomponent => ../../internal/sharedcomponent
 
 require (
-	github.com/agntcy/slim-bindings-go v1.2.0
+	github.com/agntcy/slim-bindings-go/v3 v3.4.0
 	github.com/agntcy/slim-otel v0.3.1
 	github.com/agntcy/slim-otel/internal/sharedcomponent v0.3.1
 	github.com/agntcy/slim-otel/slimconfig v0.3.1

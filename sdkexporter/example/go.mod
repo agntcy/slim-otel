@@ -1,6 +1,6 @@
 module github.com/agntcy/slim-otel/sdkexporter/example
 
-go 1.26.1
+go 1.26.11
 
 replace github.com/agntcy/slim-otel/sdkexporter => ../
 
@@ -22,7 +22,7 @@ require (
 )
 
 require (
-	github.com/agntcy/slim-bindings-go v1.2.0 // indirect
+	github.com/agntcy/slim-bindings-go/v3 v3.4.0 // indirect
 	github.com/agntcy/slim-otel v0.3.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect

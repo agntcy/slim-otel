@@ -17,7 +17,7 @@ import (
 	"go.opentelemetry.io/collector/pdata/ptrace"
 	"go.uber.org/zap"
 
-	slim "github.com/agntcy/slim-bindings-go"
+	slim "github.com/agntcy/slim-bindings-go/v3"
 	slimcommon "github.com/agntcy/slim-otel/internal/slim"
 	"github.com/agntcy/slim-otel/slimconfig"
 )
@@ -281,6 +281,10 @@ func (r *slimReceiver) Shutdown(ctx context.Context) error {
 	// stop the receiver listener by canceling the background context
 	if r.cancelFunc != nil {
 		r.cancelFunc()
+	}
+
+	if r.app == nil {
+		return nil
 	}
 
 	// remove all sessions
