@@ -93,6 +93,7 @@ tasks:
       - tools
     cmds:
       - "{{.TOOLS_INSTALL_DIR}}/multimod prerelease --module-set-names slim-otel"
+      - git commit --amend --no-edit -s
 
   multimod:tag:
     desc: "Tag all modules at a commit: task multimod:tag COMMIT=<sha>"
