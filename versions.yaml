@@ -5,7 +5,7 @@
 # to version and release the modules in this repository.
 module-sets:
   slim-otel:
-    version: v0.3.1
+    version: v0.4.0
     modules:
       - github.com/agntcy/slim-otel
       - github.com/agntcy/slim-otel/exporter/slimexporter
