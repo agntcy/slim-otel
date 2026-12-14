@@ -1,6 +1,6 @@
 module github.com/agntcy/slim-otel/internal/tools
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/golangci/golangci-lint v1.64.8

@@ -1,6 +1,6 @@
 module github.com/agntcy/slim-otel
 
-go 1.26.11
+go 1.26.12
 
 replace github.com/agntcy/slim-otel/slimconfig => ./slimconfig
 
