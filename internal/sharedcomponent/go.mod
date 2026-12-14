@@ -1,6 +1,6 @@
 module github.com/agntcy/slim-otel/internal/sharedcomponent
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/stretchr/testify v1.11.1
