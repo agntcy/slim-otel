@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Install slim-otelcol — the SLIM OpenTelemetry Collector distribution
-# (Linux and macOS; Windows users: download the release asset manually).
+# (Linux and macOS only). On Windows, run `winget install AGNTCY.slim-otelcol`
+# or download slim-otelcol-windows-amd64.zip from the GitHub release page.
 #
 # Usage:
 #   bash <(curl -fsSL https://raw.githubusercontent.com/agntcy/slim-otel/main/install.sh)
@@ -249,7 +250,7 @@ resolve_target() {
       esac
       ;;
     *)
-      die "this installer supports Linux and macOS hosts only"
+      die "this installer supports Linux and macOS hosts only; on Windows, run 'winget install AGNTCY.slim-otelcol' or download slim-otelcol-windows-amd64.zip from https://github.com/${REPO_OWNER}/${REPO_NAME}/releases"
       ;;
   esac
 }

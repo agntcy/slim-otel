@@ -245,7 +245,7 @@ jobs:
 
     needs: [setup-environment]
 
-    timeout-minutes: 10
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -254,19 +254,37 @@ jobs:
             os: linux
             arch: amd64
             target: linux-amd64
+            ext: ""
           - runner: ubuntu-24.04-arm
             os: linux
             arch: arm64
             target: linux-arm64
+            ext: ""
           - runner: macos-15
             os: macos
             arch: arm64
             target: macos-arm64
+            ext: ""
           - runner: macos-15-intel
             os: macos
             arch: amd64
             target: macos-amd64
-          
+            ext: ""
+          # Built natively with MinGW-w64 (slim-bindings-go links a Rust
+          # x86_64-pc-windows-gnu static library).
+          - runner: windows-2025
+            os: windows
+            arch: amd64
+            target: windows-amd64
+            ext: ".exe"
+          # windows/arm64 is not supported yet (blocked upstream), see
+          # https://github.com/agntcy/slim-bindings/issues/181
+          # - runner: windows-11-arm
+          #   os: windows
+          #   arch: arm64
+          #   target: windows-arm64
+          #   ext: ".exe"
+
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v4
@@ -279,13 +297,55 @@ jobs:
       - name: Check go executable
         run: |
           which go
+
+      - name: Setup MinGW-w64
+        id: msys2
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc
+          # Keep Go/Task from previous steps on PATH inside MSYS2 shells.
+          path-type: inherit
+
+      - name: Put MinGW-w64 gcc first on PATH
+        if: runner.os == 'Windows'
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          # setup-msys2 only exposes gcc to its own `shell: msys2 {0}` steps,
+          # so prepend the mingw64 bin dir for all following steps.
+          mingw_bin="$(cygpath -u "$MSYS2_LOCATION")/mingw64/bin"
+          test -x "$mingw_bin/gcc.exe"
+          cygpath -w "$mingw_bin" >> "$GITHUB_PATH"
+          # GITHUB_PATH only applies to later steps, so check explicitly.
+          PATH="$mingw_bin:$PATH"
+          gcc --version
+          target="$(gcc -dumpmachine)"
+          echo "gcc target: $target"
+          if [ "$target" != "x86_64-w64-mingw32" ]; then
+            echo "::error::Expected gcc target x86_64-w64-mingw32, got '$target'"
+            exit 1
+          fi
+
+      - name: Verify MinGW-w64 toolchain on PATH
+        if: runner.os == 'Windows'
+        run: |
+          command -v gcc
+          gcc --version
+          test "$(gcc -dumpmachine)" = "x86_64-w64-mingw32"
+
       - name: Build
         env:
-          GOOS: ${{matrix.os}}
-          GOARCH: ${{matrix.arch}}
-          CGO_ENABLED: ${{ inputs.cgo-enabled }}
+          # The Windows build always needs cgo (the collector Taskfile also
+          # forces it); other targets follow the cgo-enabled input.
+          CGO_ENABLED: ${{ runner.os == 'Windows' && '1' || inputs.cgo-enabled }}
         run: |
           which go
           go env
 
           task collector:build
+
+      - name: Smoke test
+        run: ./slim-otelcol/slim-otelcol${{ matrix.platform.ext }} --version

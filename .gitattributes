@@ -1,0 +1,7 @@
+# Force LF line endings for files consumed by bash / openssl / Go tooling,
+# regardless of the checkout platform (e.g. Windows runners with autocrlf).
+*.sh  text eol=lf
+*.pem text eol=lf
+*.cnf text eol=lf
+*.srl text eol=lf
+*.go  text eol=lf
