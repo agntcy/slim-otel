@@ -18,7 +18,30 @@ environment overrides.
 
 ### Windows
 
-Install with [WinGet](https://learn.microsoft.com/windows/package-manager/winget/):
+Install with PowerShell (Windows PowerShell 5.1 or PowerShell 7+):
+
+```powershell
+irm https://raw.githubusercontent.com/agntcy/slim-otel/main/install.ps1 | iex
+```
+
+The script downloads `slim-otelcol-windows-amd64.zip` from the latest release,
+verifies it against `sha256sums.txt`, installs `slim-otelcol.exe` to
+`%LOCALAPPDATA%\Programs\slim-otelcol`, and adds that directory to your user `PATH`
+(open a new terminal afterwards). To pin a version or change the install directory,
+set the environment variables in the same session before running it:
+
+```powershell
+$env:SLIM_OTEL_VERSION = '0.4.0'
+$env:SLIM_OTEL_INSTALL_DIR = "$env:USERPROFILE\bin"
+irm https://raw.githubusercontent.com/agntcy/slim-otel/main/install.ps1 | iex
+```
+
+Other overrides are listed in the header of [`install.ps1`](install.ps1), for example
+`SLIM_OTEL_NO_MODIFY_PATH=1` to leave `PATH` untouched. To inspect the script before
+running it, download it first with `irm ... -OutFile install.ps1`.
+
+Once the package is available, you can also install it with
+[WinGet](https://learn.microsoft.com/windows/package-manager/winget/):
 
 ```powershell
 winget install AGNTCY.slim-otelcol
@@ -26,8 +49,8 @@ winget install AGNTCY.slim-otelcol
 
 The package becomes available through WinGet once its manifest has been merged into
 [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) after a release.
-Until then (or if you prefer a manual install), download
-`slim-otelcol-windows-amd64.zip` from the
+
+For a fully manual install, download `slim-otelcol-windows-amd64.zip` from the
 [releases page](https://github.com/agntcy/slim-otel/releases), extract it, and run
 `slim-otelcol.exe` (it sits at the root of the archive).
 

@@ -111,7 +111,8 @@ collector for each platform in its build matrix and publishes a GitHub release w
 The Unix assets are bare binaries. The Windows asset is a ZIP with `slim-otelcol.exe`
 at its root. In addition, every release contains:
 
-- `sha256sums.txt`: SHA-256 checksums of the assets (used by `install.sh`).
+- `sha256sums.txt`: SHA-256 checksums of the assets (used by `install.sh` and
+  `install.ps1`).
 - `<asset>.sigstore.json`: a keyless [cosign](https://github.com/sigstore/cosign)
   signature bundle for each asset.
 - `<asset>.intoto.jsonl`: the build provenance attestation for each asset.

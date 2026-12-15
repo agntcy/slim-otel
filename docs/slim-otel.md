@@ -60,7 +60,9 @@ On Windows, Docker Desktop is needed for the SLIM node. Go, Task, and a MinGW-w6
 `gcc` (for example `mingw-w64-x86_64-gcc` from [MSYS2](https://www.msys2.org/)) are
 only needed if you build the collector from source; see "Building on Windows" in the
 [README](https://github.com/agntcy/slim-otel#building-on-windows). Alternatively,
-install a prebuilt collector with `winget install AGNTCY.slim-otelcol`, and skip the
+install a prebuilt collector with
+`irm https://raw.githubusercontent.com/agntcy/slim-otel/main/install.ps1 | iex` (or
+`winget install AGNTCY.slim-otelcol` once the package is available), and skip the
 build step below. The commands in this tutorial are written for a POSIX shell
 (Linux, macOS, or Git Bash on Windows); PowerShell equivalents are noted where they differ.
 
@@ -398,7 +400,7 @@ In one terminal, start the receiver collector:
 ```
 
 On Windows PowerShell, run `.\slim-otelcol\slim-otelcol.exe --config receiver-collector-config.yaml`
-(or `slim-otelcol --config ...` if you installed it with WinGet).
+(or `slim-otelcol --config ...` if you installed it with `install.ps1` or WinGet).
 
 The receiver collector will:
 
