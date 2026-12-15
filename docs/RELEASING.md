@@ -82,7 +82,10 @@ Prerequisites: a clean working tree on an up-to-date `main`, and
    Prefer pushing only the new tags rather than all local tags if your
    checkout holds unrelated ones.
 
-7. **Create the GitHub release** from the root tag (`v0.4.0`) with release notes.
+7. **GitHub release.** Pushing the root tag (`v0.4.0`) triggers the release
+   workflow, which builds the binaries and creates the GitHub release (see
+   [Release artifacts](#release-artifacts)). Edit the release notes there once it
+   has been created.
 
 8. **Check availability.** Request the modules through the Go proxy so they are
    cached, for example:
@@ -90,6 +93,64 @@ Prerequisites: a clean working tree on an up-to-date `main`, and
    ```sh
    GOFLAGS=-mod=mod go list -m github.com/agntcy/slim-otel/slimconfig@v0.4.0
    ```
+
+## Release artifacts
+
+Pushing a tag that matches `v*` (the root module tag, for example `v0.4.0`) triggers
+[`.github/workflows/release.yaml`](../.github/workflows/release.yaml). It builds the
+collector for each platform in its build matrix and publishes a GitHub release with:
+
+| Platform        | Release asset                       |
+|-----------------|-------------------------------------|
+| Linux amd64     | `slim-otelcol-linux-amd64`          |
+| Linux arm64     | `slim-otelcol-linux-arm64`          |
+| macOS amd64     | `slim-otelcol-macos-amd64`          |
+| macOS arm64     | `slim-otelcol-macos-arm64`          |
+| Windows amd64   | `slim-otelcol-windows-amd64.zip`    |
+
+The Unix assets are bare binaries. The Windows asset is a ZIP with `slim-otelcol.exe`
+at its root. In addition, every release contains:
+
+- `sha256sums.txt`: SHA-256 checksums of the assets (used by `install.sh` and
+  `install.ps1`).
+- `<asset>.sigstore.json`: a keyless [cosign](https://github.com/sigstore/cosign)
+  signature bundle for each asset.
+- `<asset>.intoto.jsonl`: the build provenance attestation for each asset.
+
+### WinGet manifests
+
+At the end of the release, the workflow dispatches
+[`.github/workflows/winget-manifests.yml`](../.github/workflows/winget-manifests.yml).
+It renders WinGet manifests for package `AGNTCY.slim-otelcol` from the release,
+validates them on a Windows runner (`winget validate`, then a local install and a
+`slim-otelcol components` smoke run), and pushes them to the `<org>/winget-pkgs` fork.
+
+Publishing requires:
+
+- A fork of [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) named
+  `winget-pkgs` in the repository's organization.
+- The `PROJECT_APP_ID` and `PROJECT_APP_KEY` secrets of a GitHub App that can push to
+  that fork. When they are absent, the publish job skips with a notice and the
+  rendered manifests remain available only as a workflow artifact.
+
+Pushing to the fork is not the end: someone must still open the pull request from the
+fork's `automation/winget-slim-otelcol-<version>` branch to `microsoft/winget-pkgs`
+(the job summary links to it). `AGNTCY.slim-otelcol` becomes installable through
+WinGet once that PR is merged.
+
+To re-run the manifest step for an existing release, start the workflow manually
+(Actions, "Publish WinGet Manifests", Run workflow) with `release_tag` set to the tag
+(for example `v0.4.0`), and enable `publish` to push to the fork. Without `publish`
+the run only renders and validates. Run it from the tag itself or, for a release made
+before the workflow existed, from `main`.
+
+### Windows arm64
+
+Only Windows amd64 is released. Windows arm64 is blocked upstream
+([agntcy/slim-bindings#181](https://github.com/agntcy/slim-bindings/issues/181):
+`slim-bindings-go` has no `windows,arm64` cgo flags, and the OpenTelemetry Collector
+Builder has no `windows_arm64` binary). Windows 11 on ARM runs the amd64 build under
+emulation, so the WinGet manifest has a single `x64` installer.
 
 ## Fixing a bad tag
 

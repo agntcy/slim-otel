@@ -56,6 +56,16 @@ Collector with a test application to send and receive telemetry data.
 - [Task](https://taskfile.dev/installation/) for executing build
   and run commands.
 
+On Windows, Docker Desktop is needed for the SLIM node. Go, Task, and a MinGW-w64
+`gcc` (for example `mingw-w64-x86_64-gcc` from [MSYS2](https://www.msys2.org/)) are
+only needed if you build the collector from source; see "Building on Windows" in the
+[README](https://github.com/agntcy/slim-otel#building-on-windows). Alternatively,
+install a prebuilt collector with
+`irm https://raw.githubusercontent.com/agntcy/slim-otel/main/install.ps1 | iex` (or
+`winget install AGNTCY.slim-otelcol` once the package is available), and skip the
+build step below. The commands in this tutorial are written for a POSIX shell
+(Linux, macOS, or Git Bash on Windows); PowerShell equivalents are noted where they differ.
+
 ### Setting Up the SLIM Node
 
 Since the collector and applications communicate using SLIM, first deploy a SLIM
@@ -84,11 +94,46 @@ services:
 EOF
 ```
 
+On Windows PowerShell, create the same file with a here-string instead of `cat`
+(the other configuration files in this tutorial can be created the same way):
+
+```powershell
+@'
+tracing:
+  log_level: info
+  display_thread_names: true
+  display_thread_ids: true
+
+runtime:
+  n_cores: 0
+  thread_name: "slim-data-plane"
+  drain_timeout: 10s
+
+services:
+  slim/0:
+    dataplane:
+      servers:
+        - endpoint: "0.0.0.0:46357"
+          tls:
+            insecure: true
+      clients: []
+'@ | Set-Content -Encoding utf8 slim-test-config.yaml
+```
+
 Launch the SLIM node using Docker:
 
 ```bash
 docker run -it \
     -v ./slim-test-config.yaml:/config.yaml -p 46357:46357 \
+    ghcr.io/agntcy/slim:1.0.0 /slim --config /config.yaml
+```
+
+In PowerShell, use an absolute path for the volume mount (`${PWD}`) and a backtick
+for line continuation:
+
+```powershell
+docker run -it `
+    -v "${PWD}/slim-test-config.yaml:/config.yaml" -p 46357:46357 `
     ghcr.io/agntcy/slim:1.0.0 /slim --config /config.yaml
 ```
 
@@ -111,7 +156,7 @@ This command will:
 1. Download the [OpenTelemetry Collector Builder (OCB)](https://github.com/open-telemetry/opentelemetry-collector/tree/main/cmd/builder) if not already present
 2. Generate collector sources based on `builder-config.yaml`, which includes the
    SLIM components alongside standard OpenTelemetry components
-3. Output the binary to `./slim-otelcol/slim-otelcol`
+3. Output the binary to `./slim-otelcol/slim-otelcol` (`.\slim-otelcol\slim-otelcol.exe` on Windows)
 
 The `builder-config.yaml` file specifies which components to include in the custom
 collector. Here's the configuration from the repository:
@@ -121,27 +166,30 @@ dist:
   name: slim-otelcol
   description: Basic OTel Collector distribution for Developers
   output_path: ./slim-otelcol
-  otelcol_version: 0.144.0
+  otelcol_version: 0.145.0
 
 replaces:
-  - github.com/agntcy/slim/otel => ..
-  - github.com/agntcy/slim/otel/slimexporter => ../exporter/slimexporter
-  - github.com/agntcy/slim/otel/slimreceiver => ../receiver/slimreceiver
-  - github.com/agntcy/slim/otel/internal/sharedcomponent => ../internal/sharedcomponent
+  - github.com/agntcy/slim-otel => ..
+  - github.com/agntcy/slim-otel/exporter/slimexporter => ../exporter/slimexporter
+  - github.com/agntcy/slim-otel/receiver/slimreceiver => ../receiver/slimreceiver
+  - github.com/agntcy/slim-otel/slimconfig => ../slimconfig
+  - github.com/agntcy/slim-otel/internal/sharedcomponent => ../internal/sharedcomponent
+
 
 exporters:
-  - gomod: github.com/agntcy/slim/otel/slimexporter v0.0.1
+  - gomod: github.com/agntcy/slim-otel/exporter/slimexporter v0.0.1
   - gomod:
-      go.opentelemetry.io/collector/exporter/debugexporter v0.144.0
+      go.opentelemetry.io/collector/exporter/debugexporter v0.145.0
   - gomod:
-      go.opentelemetry.io/collector/exporter/otlpexporter v0.144.0
+      go.opentelemetry.io/collector/exporter/otlpexporter v0.145.0
 
 processors:
-  - gomod: go.opentelemetry.io/collector/processor/batchprocessor v0.144.0
-
+  - gomod:
+      go.opentelemetry.io/collector/processor/batchprocessor v0.145.0
 receivers:
-  - gomod: github.com/agntcy/slim/otel/slimreceiver v0.0.1
-  - gomod: go.opentelemetry.io/collector/receiver/otlpreceiver v0.144.0
+  - gomod: github.com/agntcy/slim-otel/receiver/slimreceiver v0.0.1
+  - gomod:
+      go.opentelemetry.io/collector/receiver/otlpreceiver v0.145.0
 
 providers:
   - gomod: go.opentelemetry.io/collector/confmap/provider/envprovider v1.48.0
@@ -351,6 +399,9 @@ In one terminal, start the receiver collector:
 ./slim-otelcol/slim-otelcol --config receiver-collector-config.yaml
 ```
 
+On Windows PowerShell, run `.\slim-otelcol\slim-otelcol.exe --config receiver-collector-config.yaml`
+(or `slim-otelcol --config ...` if you installed it with `install.ps1` or WinGet).
+
 The receiver collector will:
 
 1. Connect to the SLIM node.
@@ -362,6 +413,8 @@ In another terminal, start the sender collector:
 ```bash
 ./slim-otelcol/slim-otelcol --config sender-collector-config.yaml
 ```
+
+In PowerShell: `.\slim-otelcol\slim-otelcol.exe --config sender-collector-config.yaml`.
 
 The sender collector will:
 
@@ -396,6 +449,8 @@ Make sure the Go bin directory is in your PATH:
 ```bash
 export PATH=$PATH:$(go env GOPATH)/bin
 ```
+
+In PowerShell: `$env:PATH += ";$(go env GOPATH)\bin"`.
 
 Generate telemetry data and send it to the sender collector:
 

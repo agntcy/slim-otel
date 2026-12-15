@@ -46,12 +46,13 @@ runs:
         path: |
           ~/go/bin
           ~/go/pkg/mod
-        key: go-cache-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+        key: go-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/go.sum') }}
 
     - id: set-cache-hit
       run: echo "cache-hit=${{ steps.go-cache.outputs.cache-hit }}" >> $GITHUB_OUTPUT
       shell: bash
 
     - name: Update GITHUB_PATH
+      if: runner.os != 'Windows'
       run: echo "$HOME/.local/bin" >> $GITHUB_PATH
       shell: bash

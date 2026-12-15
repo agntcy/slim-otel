@@ -16,3 +16,7 @@ sdkexporter/example/example
 
 # Temporary directories and tools
 .tools/
+
+# OCB / collector binaries on Windows
+ocb.exe
+slim-otelcol*.exe
