@@ -201,8 +201,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "winget install failed with exit $LASTEXITCODE" }
 
           $env:PATH = "$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:PATH"
-          slim-otelcol --version
-          if ($LASTEXITCODE -ne 0) { throw "slim-otelcol --version failed with exit $LASTEXITCODE" }
+          # No --version flag: the distribution sets no dist.version.
+          $components = slim-otelcol components | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "slim-otelcol components failed with exit $LASTEXITCODE" }
+          Write-Host $components
+          if ($components -notmatch 'slimreceiver' -or $components -notmatch 'slimexporter') {
+            throw "slim-otelcol components did not list the SLIM receiver and exporter"
+          }
 
   publish-winget-manifests:
     needs: [render-winget-manifests, validate-winget-manifests]

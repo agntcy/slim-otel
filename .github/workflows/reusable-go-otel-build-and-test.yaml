@@ -347,5 +347,11 @@ jobs:
 
           task collector:build
 
+      # The distribution sets no dist.version, so there is no --version flag.
+      # `components` needs no config and proves the SLIM components are linked in.
       - name: Smoke test
-        run: ./slim-otelcol/slim-otelcol${{ matrix.platform.ext }} --version
+        run: |
+          out="$(./slim-otelcol/slim-otelcol${{ matrix.platform.ext }} components)"
+          echo "$out"
+          grep -q 'slimreceiver' <<<"$out"
+          grep -q 'slimexporter' <<<"$out"

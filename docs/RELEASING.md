@@ -123,7 +123,7 @@ At the end of the release, the workflow dispatches
 [`.github/workflows/winget-manifests.yml`](../.github/workflows/winget-manifests.yml).
 It renders WinGet manifests for package `AGNTCY.slim-otelcol` from the release,
 validates them on a Windows runner (`winget validate`, then a local install and a
-`slim-otelcol --version` smoke run), and pushes them to the `<org>/winget-pkgs` fork.
+`slim-otelcol components` smoke run), and pushes them to the `<org>/winget-pkgs` fork.
 
 Publishing requires:
 

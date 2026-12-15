@@ -212,7 +212,7 @@ function Install-SlimOtelcol {
     if (-not (Test-PathEntry $env:Path $installDir)) {
         $env:Path = "$env:Path;$installDir"
     }
-    Write-Host 'run: slim-otelcol --version'
+    Write-Host 'run: slim-otelcol components'
 }
 
 Install-SlimOtelcol
