@@ -67,16 +67,24 @@ func (me *MetricExporter) Export(ctx context.Context, rm *metricdata.ResourceMet
 	}
 
 	// Publish to all metrics sessions
-	closedSessions, err := me.sessions.PublishToAll(ctx, data)
+	closedSessions, stalledSessions, err := me.sessions.PublishToAll(ctx, data)
 	if err != nil {
 		return fmt.Errorf("failed to publish data: %w", err)
 	}
 
 	// Remove closed sessions
-	if len(closedSessions) > 0 {
-		for _, sessionID := range closedSessions {
-			_, _ = me.sessions.RemoveSessionByID(ctx, sessionID)
+	for _, sessionID := range closedSessions {
+		_, _ = me.sessions.RemoveSessionByID(ctx, sessionID)
+	}
+
+	// Hard-delete stalled sessions so their pending ack_notifiers are fired and
+	// blocked goroutines are unblocked.  SDK exporters have no config to recreate
+	// sessions; the caller is responsible for reconnection.
+	for _, sessionID := range stalledSessions {
+		if session, getErr := me.sessions.GetSessionByID(ctx, sessionID); getErr == nil {
+			_ = me.app.DeleteSessionAndWait(session)
 		}
+		_, _ = me.sessions.RemoveSessionByID(ctx, sessionID)
 	}
 
 	return nil

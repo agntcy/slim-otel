@@ -162,19 +162,21 @@ func TestSessionsList_PublishToAll(t *testing.T) {
 		ss := NewSessionsList(slimconfig.SignalLogs)
 
 		data := []byte("test data")
-		closedSessions, err := ss.PublishToAll(t.Context(), data)
+		closedSessions, stalledSessions, err := ss.PublishToAll(t.Context(), data)
 		require.NoError(t, err)
 		assert.Equal(t, 0, len(closedSessions))
+		assert.Equal(t, 0, len(stalledSessions))
 	})
 
 	t.Run("publish with nil data", func(t *testing.T) {
 		ss := NewSessionsList(slimconfig.SignalTraces)
 
-		closedSessions, err := ss.PublishToAll(t.Context(), nil)
+		closedSessions, stalledSessions, err := ss.PublishToAll(t.Context(), nil)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "missing data")
 		assert.Nil(t, closedSessions)
+		assert.Nil(t, stalledSessions)
 	})
 
 	t.Run("publish with nil sessions map", func(t *testing.T) {
@@ -184,10 +186,11 @@ func TestSessionsList_PublishToAll(t *testing.T) {
 		}
 
 		data := []byte("test data")
-		closedSessions, err := ss.PublishToAll(t.Context(), data)
+		closedSessions, stalledSessions, err := ss.PublishToAll(t.Context(), data)
 
 		require.NoError(t, err)
 		assert.Nil(t, closedSessions)
+		assert.Nil(t, stalledSessions)
 	})
 }
 
@@ -221,7 +224,7 @@ func TestSessionsList_ConcurrentAccess(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				data := []byte("test data")
-				_, _ = ss.PublishToAll(t.Context(), data)
+				_, _, _ = ss.PublishToAll(t.Context(), data)
 			}()
 		}
 

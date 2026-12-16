@@ -69,74 +69,87 @@ func CreateApp(
 	return app, connID, nil
 }
 
-// createSessionAndInvite creates a session for the given channel and signal,
-// and invites the participants specified in the config
+// createSessionForChannel creates a session for the given channel, invites the given
+// participants, and registers the session in e.sessions.
+func createSessionForChannel(
+	ctx context.Context,
+	e *slimExporter,
+	channelName string,
+	participants []string,
+	mlsEnabled bool,
+) error {
+	logger := slimcommon.LoggerFromContextOrDefault(ctx)
+
+	name, err := slimcommon.SplitID(channelName)
+	if err != nil {
+		return fmt.Errorf("failed to parse channel name: %w", err)
+	}
+
+	interval := time.Millisecond * defaultIntervalMs
+	var mlsSettings *slim.MlsSettings
+	if mlsEnabled {
+		mlsSettings = &slim.MlsSettings{HeaderIntegrityValidationPercent: 100}
+	}
+	sessionConfig := slim.SessionConfig{
+		SessionType: slim.SessionTypeGroup,
+		MlsSettings: mlsSettings,
+		MaxRetries:  &[]uint32{defaultMaxRetries}[0],
+		Interval:    &interval,
+		Metadata:    make(map[string]string),
+	}
+
+	session, err := e.app.CreateSessionAndWait(sessionConfig, name)
+	if err != nil {
+		return fmt.Errorf("failed to create the session: %w", err)
+	}
+
+	logger.Info("Created session for channel",
+		zap.String("signal", string(e.signalType)),
+		zap.String("channel", channelName))
+
+	for _, participant := range participants {
+		participantName, parseErr := slimcommon.SplitID(participant)
+		if parseErr != nil {
+			_ = e.app.DeleteSessionAndWait(session)
+			return fmt.Errorf("failed to parse participant name %s for channel %s: %w", participant, channelName, parseErr)
+		}
+		if routeErr := e.app.SetRoute(participantName, e.connID); routeErr != nil {
+			_ = e.app.DeleteSessionAndWait(session)
+			return fmt.Errorf("failed to set route for participant %s for channel %s: %w", participant, channelName, routeErr)
+		}
+		if inviteErr := session.InviteAndWait(participantName); inviteErr != nil {
+			_ = e.app.DeleteSessionAndWait(session)
+			return fmt.Errorf("failed to invite participant %s for channel %s: %w", participant, channelName, inviteErr)
+		}
+	}
+
+	if addErr := e.sessions.AddSession(ctx, session); addErr != nil {
+		_ = e.app.DeleteSessionAndWait(session)
+		return fmt.Errorf("failed to add session for channel %s: %w", channelName, addErr)
+	}
+
+	logger.Info("Created session and invited participants",
+		zap.String("signal", string(e.signalType)),
+		zap.String("channel", channelName),
+		zap.Strings("participants", participants))
+
+	return nil
+}
+
+// createSessionsAndInvite creates sessions for all configured channels
 func createSessionsAndInvite(
 	ctx context.Context,
 	e *slimExporter,
 ) error {
 	signalType := string(e.signalType)
-	logger := slimcommon.LoggerFromContextOrDefault(ctx)
 	for _, config := range e.config.Channels {
-		// if the signal type is not the same as the exporter's one, skip it
 		if config.Signal != signalType {
 			continue
 		}
-
-		channel := config.ChannelName
-		name, err := slimcommon.SplitID(channel)
-		if err != nil {
-			return fmt.Errorf("failed to parse channel name: %w", err)
+		if err := createSessionForChannel(ctx, e, config.ChannelName, config.Participants, config.MlsEnabled); err != nil {
+			return err
 		}
-
-		// setup standard session config
-		interval := time.Millisecond * defaultIntervalMs
-		var mlsSettings *slim.MlsSettings
-		if config.MlsEnabled {
-			mlsSettings = &slim.MlsSettings{HeaderIntegrityValidationPercent: 100}
-		}
-		sessionConfig := slim.SessionConfig{
-			SessionType: slim.SessionTypeGroup,
-			MlsSettings: mlsSettings,
-			MaxRetries:  &[]uint32{defaultMaxRetries}[0],
-			Interval:    &interval,
-			Metadata:    make(map[string]string),
-		}
-
-		session, err := e.app.CreateSessionAndWait(sessionConfig, name)
-		if err != nil {
-			return fmt.Errorf("failed to create the session: %w", err)
-		}
-
-		logger.Info("Created session for channel",
-			zap.String("signal", string(e.signalType)),
-			zap.String("channel", channel))
-
-		for _, participant := range config.Participants {
-			participantName, parseErr := slimcommon.SplitID(participant)
-			if parseErr != nil {
-				return fmt.Errorf("failed to parse participant name %s for channel %s: %w", participant, channel, parseErr)
-			}
-			if routeErr := e.app.SetRoute(participantName, e.connID); routeErr != nil {
-				return fmt.Errorf("failed to set route for participant %s for channel %s: %w", participant, channel, routeErr)
-			}
-			if inviteErr := session.InviteAndWait(participantName); inviteErr != nil {
-				return fmt.Errorf("failed to invite participant %s for channel %s: %w", participant, channel, inviteErr)
-			}
-		}
-
-		// add session to the list
-		err = e.sessions.AddSession(ctx, session)
-		if err != nil {
-			return fmt.Errorf("failed to add session for channel %s: %w", channel, err)
-		}
-
-		logger.Info("Created session and invited participants",
-			zap.String("signal", string(e.signalType)),
-			zap.String("channel", channel),
-			zap.Strings("participants", config.Participants))
 	}
-
 	return nil
 }
 
@@ -234,19 +247,92 @@ func (e *slimExporter) shutdown(ctx context.Context) error {
 	return nil
 }
 
-// publishData sends data to all sessions and removes closed ones
+// deleteAndRecreateSession hard-deletes a stalled session and recreates it.
+//
+// Hard-deleting the session fires all pending Rust ack_notifiers with
+// SessionError::SessionClosed, which unblocks any goroutines still waiting in
+// PublishAndWait from a previous publish cycle.  A new session is then created
+// and the configured participants are re-invited so the channel recovers without
+// requiring a full collector restart.
+func (e *slimExporter) deleteAndRecreateSession(ctx context.Context, session *slim.Session, channelName string) {
+	logger := slimcommon.LoggerFromContextOrDefault(ctx)
+
+	// Delete the old session. This triggers SessionSender::close() in Rust which
+	// fires all pending ack_notifiers, unblocking any goroutines still stuck in
+	// PublishAndWait from a prior publish cycle.
+	if err := e.app.DeleteSessionAndWait(session); err != nil {
+		logger.Warn("Error deleting stalled session",
+			zap.String("channel", channelName),
+			zap.Error(err))
+		// Continue: even if delete fails, attempt to recreate.
+	}
+
+	signalType := string(e.signalType)
+	for _, config := range e.config.Channels {
+		if config.ChannelName != channelName || config.Signal != signalType {
+			continue
+		}
+		if err := createSessionForChannel(ctx, e, channelName, config.Participants, config.MlsEnabled); err != nil {
+			logger.Error("Failed to recreate stalled session",
+				zap.String("channel", channelName),
+				zap.Error(err))
+		} else {
+			logger.Info("Recreated stalled session",
+				zap.String("channel", channelName),
+				zap.String("signal", signalType))
+		}
+		return
+	}
+
+	logger.Error("No channel config found for stalled session, channel will be silent until restart",
+		zap.String("channel", channelName),
+		zap.String("signal", signalType))
+}
+
+// publishData sends data to all sessions, removes closed ones, and recreates stalled ones.
 func (e *slimExporter) publishData(ctx context.Context, data []byte) error {
-	closedSessions, err := e.sessions.PublishToAll(ctx, data)
+	logger := slimcommon.LoggerFromContextOrDefault(ctx)
+	closedSessions, stalledSessions, err := e.sessions.PublishToAll(ctx, data)
 	if err != nil {
 		return err
 	}
 
 	// Remove closed sessions after iteration
 	for _, id := range closedSessions {
-		slimcommon.LoggerFromContextOrDefault(ctx).Info("Removing closed session", zap.Uint32("session_id", id))
-		if _, err := e.sessions.RemoveSessionByID(ctx, id); err != nil {
-			return err
+		logger.Info("Removing closed session", zap.Uint32("session_id", id))
+		if _, removeErr := e.sessions.RemoveSessionByID(ctx, id); removeErr != nil {
+			return removeErr
 		}
+	}
+
+	// Recreate stalled sessions in the background.  The session is removed from the
+	// active list immediately so future publishes do not hit the same stall.
+	for _, id := range stalledSessions {
+		session, getErr := e.sessions.GetSessionByID(ctx, id)
+		if getErr != nil {
+			logger.Error("Failed to get stalled session for recreation", zap.Uint32("session_id", id), zap.Error(getErr))
+			continue
+		}
+		dst, dstErr := session.Destination()
+		if dstErr != nil {
+			logger.Error("Failed to get stalled session destination", zap.Uint32("session_id", id), zap.Error(dstErr))
+			continue
+		}
+		channelName := dst.String()
+
+		logger.Warn("Session stalled (receiver offline), scheduling recreation",
+			zap.Uint32("session_id", id),
+			zap.String("channel", channelName))
+
+		if _, removeErr := e.sessions.RemoveSessionByID(ctx, id); removeErr != nil {
+			logger.Error("Failed to remove stalled session", zap.Uint32("session_id", id), zap.Error(removeErr))
+			continue
+		}
+
+		// Run deletion + recreation in the background to avoid blocking the exporter's
+		// send path.  Any subsequent publish to this channel will find no session and
+		// be silently dropped until recreation completes; exporterhelper will retry.
+		go e.deleteAndRecreateSession(ctx, session, channelName)
 	}
 
 	return nil

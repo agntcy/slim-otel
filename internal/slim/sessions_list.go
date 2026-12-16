@@ -191,12 +191,24 @@ func (s *SessionsList) DeleteAll(ctx context.Context, app *slim.App) {
 	s.idToName = nil
 }
 
-// PublishToAll publishes data to all sessions and returns a list of closed session IDs
-func (s *SessionsList) PublishToAll(ctx context.Context, data []byte) ([]uint32, error) {
+// PublishToAll publishes data to all sessions.
+//
+// Returns:
+//   - closedSessions: session IDs whose Rust session reported "already closed or dropped"
+//   - stalledSessions: session IDs where PublishAndWait did not return before the context
+//     deadline; these sessions likely have no active endpoints (receiver offline) and the
+//     Rust session sender has buffered the message with no delivery timer, causing an
+//     indefinite wait.  Callers should close and recreate these sessions.
+//   - err: a hard send error (not a closed/stalled session); the batch should be retried.
+//
+// The goroutine spawned for each PublishAndWait call is not cancellable once started
+// (CGO cannot be preempted by Go), but it will return once the Rust session is closed
+// or the delivery timer fires.
+func (s *SessionsList) PublishToAll(ctx context.Context, data []byte) (closedSessions []uint32, stalledSessions []uint32, err error) {
 	logger := LoggerFromContextOrDefault(ctx)
 
 	if data == nil {
-		return nil, fmt.Errorf("missing data")
+		return nil, nil, fmt.Errorf("missing data")
 	}
 
 	s.mutex.RLock()
@@ -204,7 +216,7 @@ func (s *SessionsList) PublishToAll(ctx context.Context, data []byte) ([]uint32,
 		// nothing to do
 		logger.Debug("No sessions to publish to", zap.String("signal_name", string(s.signalType)))
 		s.mutex.RUnlock()
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	// Copy session pointers under the lock to avoid holding it during PublishAndWait (I/O).
@@ -215,19 +227,39 @@ func (s *SessionsList) PublishToAll(ctx context.Context, data []byte) ([]uint32,
 	}
 	s.mutex.RUnlock()
 
-	var closedSessions []uint32
 	for id, session := range snapshot {
+		// PublishAndWait is a blocking CGO call; it cannot be cancelled by a Go context.
+		// Run it in a goroutine so the select below can honour ctx.Done() independently.
+		// The goroutine is not leaked: it returns when the Rust session is closed (which
+		// fires all pending ack_notifiers) or when the delivery timer expires.
+		errCh := make(chan error, 1)
+		go func(sess *slim.Session) {
+			errCh <- sess.PublishAndWait(data, nil, nil)
+		}(session)
 
-		if err := session.PublishAndWait(data, nil, nil); err != nil {
-			if strings.Contains(err.Error(), "Session already closed or dropped") {
-				logger.Info("Session closed, marking for removal", zap.Uint32("session_id", id))
-				closedSessions = append(closedSessions, id)
-				continue
+		select {
+		case publishErr := <-errCh:
+			if publishErr != nil {
+				if strings.Contains(publishErr.Error(), "Session already closed or dropped") {
+					logger.Info("Session closed, marking for removal", zap.Uint32("session_id", id))
+					closedSessions = append(closedSessions, id)
+					continue
+				}
+				logger.Error("Error sending "+string(s.signalType)+" message", zap.Error(publishErr))
+				return closedSessions, stalledSessions, publishErr
 			}
-			logger.Error("Error sending "+string(s.signalType)+" message", zap.Error(err))
-			return closedSessions, err
+		case <-ctx.Done():
+			// Context deadline reached before PublishAndWait returned.  The Rust session
+			// sender most likely has an empty endpoints_list (receiver offline) and
+			// buffered the message without starting a delivery timer, so the ack will
+			// never arrive.  Mark the session for recreation by the caller.
+			logger.Warn("Publish deadline exceeded, session stalled",
+				zap.Uint32("session_id", id),
+				zap.String("signal", string(s.signalType)),
+				zap.Error(ctx.Err()))
+			stalledSessions = append(stalledSessions, id)
 		}
 	}
 
-	return closedSessions, nil
+	return closedSessions, stalledSessions, nil
 }

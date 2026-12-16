@@ -67,16 +67,24 @@ func (le *LogExporter) Export(ctx context.Context, records []sdklog.Record) erro
 	}
 
 	// Publish to all logs sessions
-	closedSessions, err := le.sessions.PublishToAll(ctx, data)
+	closedSessions, stalledSessions, err := le.sessions.PublishToAll(ctx, data)
 	if err != nil {
 		return fmt.Errorf("failed to publish data: %w", err)
 	}
 
 	// Remove closed sessions
-	if len(closedSessions) > 0 {
-		for _, sessionID := range closedSessions {
-			_, _ = le.sessions.RemoveSessionByID(ctx, sessionID)
+	for _, sessionID := range closedSessions {
+		_, _ = le.sessions.RemoveSessionByID(ctx, sessionID)
+	}
+
+	// Hard-delete stalled sessions so their pending ack_notifiers are fired and
+	// blocked goroutines are unblocked.  SDK exporters have no config to recreate
+	// sessions; the caller is responsible for reconnection.
+	for _, sessionID := range stalledSessions {
+		if session, getErr := le.sessions.GetSessionByID(ctx, sessionID); getErr == nil {
+			_ = le.app.DeleteSessionAndWait(session)
 		}
+		_, _ = le.sessions.RemoveSessionByID(ctx, sessionID)
 	}
 
 	return nil

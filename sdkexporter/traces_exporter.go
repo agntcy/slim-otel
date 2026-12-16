@@ -51,12 +51,22 @@ func (c *slimTraceClient) UploadTraces(ctx context.Context, protoSpans []*tracep
 		return fmt.Errorf("failed to marshal trace request: %w", err)
 	}
 
-	closedSessions, err := c.sessions.PublishToAll(ctx, data)
+	closedSessions, stalledSessions, err := c.sessions.PublishToAll(ctx, data)
 	if err != nil {
 		return fmt.Errorf("failed to publish data: %w", err)
 	}
 
 	for _, sessionID := range closedSessions {
+		_, _ = c.sessions.RemoveSessionByID(ctx, sessionID)
+	}
+
+	// Hard-delete stalled sessions so their pending ack_notifiers are fired and
+	// blocked goroutines are unblocked.  SDK exporters have no config to recreate
+	// sessions; the caller is responsible for reconnection.
+	for _, sessionID := range stalledSessions {
+		if session, getErr := c.sessions.GetSessionByID(ctx, sessionID); getErr == nil {
+			_ = c.app.DeleteSessionAndWait(session)
+		}
 		_, _ = c.sessions.RemoveSessionByID(ctx, sessionID)
 	}
 
