@@ -40,37 +40,47 @@ func NewSessionsList(signalType slimconfig.SignalType) *SessionsList {
 }
 
 func (s *SessionsList) AddSession(_ context.Context, session *slim.Session) error {
+	id, name, err := sessionKeys(session)
+	if err != nil {
+		return err
+	}
+
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	return s.addLocked(session)
+	return s.addLocked(id, name, session)
+}
+
+// sessionKeys returns the id and destination name of a session.
+func sessionKeys(session *slim.Session) (uint32, string, error) {
+	id, err := session.SessionId()
+	if err != nil {
+		return 0, "", fmt.Errorf("session id is not set")
+	}
+
+	name, err := session.Destination()
+	if err != nil {
+		return 0, "", fmt.Errorf("session name is not set")
+	}
+	return id, name.String(), nil
 }
 
 // addLocked adds a session. Caller must hold the write lock.
-func (s *SessionsList) addLocked(session *slim.Session) error {
+func (s *SessionsList) addLocked(id uint32, name string, session *slim.Session) error {
 	if s.sessionsByID == nil {
 		s.sessionsByID = make(map[uint32]*slim.Session)
 		s.sessionsByName = make(map[string]*slim.Session)
 		s.idToName = make(map[uint32]string)
 	}
-	id, err := session.SessionId()
-	if err != nil {
-		return fmt.Errorf("session id is not set")
-	}
-
-	name, err := session.Destination()
-	if err != nil {
-		return fmt.Errorf("session name is not set")
-	}
 	// check if session with the same id or name already exists
 	if _, exists := s.sessionsByID[id]; exists {
 		return fmt.Errorf("session with id %d already exists", id)
 	}
-	if _, exists := s.sessionsByName[name.String()]; exists {
+	if _, exists := s.sessionsByName[name]; exists {
 		return fmt.Errorf("session with name %s already exists", name)
 	}
 	s.sessionsByID[id] = session
-	s.sessionsByName[name.String()] = session
-	s.idToName[id] = name.String()
+	s.sessionsByName[name] = session
+	s.idToName[id] = name
 
 	return nil
 }
@@ -80,31 +90,32 @@ func (s *SessionsList) addLocked(session *slim.Session) error {
 // reconnected), the stale one is dropped from the list and returned so the
 // caller can close it. Returned session is nil when nothing was replaced.
 func (s *SessionsList) AddOrReplaceSession(_ context.Context, session *slim.Session) (*slim.Session, error) {
-	name, err := session.Destination()
+	id, name, err := sessionKeys(session)
 	if err != nil {
-		return nil, fmt.Errorf("session name is not set")
+		return nil, err
 	}
 
-	var stale *slim.Session
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	if old, exists := s.sessionsByName[name.String()]; exists {
-		if oldID, err := old.SessionId(); err == nil {
-			delete(s.sessionsByID, oldID)
-			delete(s.idToName, oldID)
-		}
-		// ID lookup may fail on a closed session: purge by name mapping too
-		for id, n := range s.idToName {
-			if n == name.String() {
-				delete(s.sessionsByID, id)
-				delete(s.idToName, id)
+	return s.addOrReplaceLocked(id, name, session)
+}
+
+// addOrReplaceLocked implements AddOrReplaceSession. Caller must hold the write lock.
+func (s *SessionsList) addOrReplaceLocked(id uint32, name string, session *slim.Session) (*slim.Session, error) {
+	stale := s.sessionsByName[name]
+	if stale != nil {
+		// purge every id mapped to this name; ids are looked up in idToName
+		// because FFI calls on the stale (possibly closed) session may fail
+		for oldID, n := range s.idToName {
+			if n == name {
+				delete(s.sessionsByID, oldID)
+				delete(s.idToName, oldID)
 			}
 		}
-		delete(s.sessionsByName, name.String())
-		stale = old
+		delete(s.sessionsByName, name)
 	}
 
-	if err := s.addLocked(session); err != nil {
+	if err := s.addLocked(id, name, session); err != nil {
 		return stale, err
 	}
 	return stale, nil
