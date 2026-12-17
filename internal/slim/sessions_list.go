@@ -42,6 +42,11 @@ func NewSessionsList(signalType slimconfig.SignalType) *SessionsList {
 func (s *SessionsList) AddSession(_ context.Context, session *slim.Session) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
+	return s.addLocked(session)
+}
+
+// addLocked adds a session. Caller must hold the write lock.
+func (s *SessionsList) addLocked(session *slim.Session) error {
 	if s.sessionsByID == nil {
 		s.sessionsByID = make(map[uint32]*slim.Session)
 		s.sessionsByName = make(map[string]*slim.Session)
@@ -68,6 +73,41 @@ func (s *SessionsList) AddSession(_ context.Context, session *slim.Session) erro
 	s.idToName[id] = name.String()
 
 	return nil
+}
+
+// AddOrReplaceSession adds a session. If a different session with the same
+// name is already present (e.g. the peer died without closing it and then
+// reconnected), the stale one is dropped from the list and returned so the
+// caller can close it. Returned session is nil when nothing was replaced.
+func (s *SessionsList) AddOrReplaceSession(_ context.Context, session *slim.Session) (*slim.Session, error) {
+	name, err := session.Destination()
+	if err != nil {
+		return nil, fmt.Errorf("session name is not set")
+	}
+
+	var stale *slim.Session
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if old, exists := s.sessionsByName[name.String()]; exists {
+		if oldID, err := old.SessionId(); err == nil {
+			delete(s.sessionsByID, oldID)
+			delete(s.idToName, oldID)
+		}
+		// ID lookup may fail on a closed session: purge by name mapping too
+		for id, n := range s.idToName {
+			if n == name.String() {
+				delete(s.sessionsByID, id)
+				delete(s.idToName, id)
+			}
+		}
+		delete(s.sessionsByName, name.String())
+		stale = old
+	}
+
+	if err := s.addLocked(session); err != nil {
+		return stale, err
+	}
+	return stale, nil
 }
 
 func (s *SessionsList) GetSessionByID(_ context.Context, id uint32) (*slim.Session, error) {
@@ -99,13 +139,16 @@ func (s *SessionsList) GetSessionByName(_ context.Context, name string) (*slim.S
 }
 
 func (s *SessionsList) RemoveSessionByID(_ context.Context, id uint32) (*slim.Session, error) {
-	session, err := s.GetSessionByID(context.Background(), id)
-	if err != nil {
-		return nil, err
-	}
-
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
+
+	if s.sessionsByID == nil {
+		return nil, fmt.Errorf("sessions map is nil")
+	}
+	session, exists := s.sessionsByID[id]
+	if !exists {
+		return nil, fmt.Errorf("session with id %d not found", id)
+	}
 
 	// Get name from idToName map instead of calling session.Destination()
 	// which fails on closed sessions
