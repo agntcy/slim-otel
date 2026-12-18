@@ -109,7 +109,6 @@ collector for each platform in its build matrix and publishes a GitHub release w
 |-----------------|-------------------------------------|
 | Linux amd64     | `slim-otelcol-linux-amd64`          |
 | Linux arm64     | `slim-otelcol-linux-arm64`          |
-| macOS amd64     | `slim-otelcol-macos-amd64`          |
 | macOS arm64     | `slim-otelcol-macos-arm64`          |
 | Windows amd64   | `slim-otelcol-windows-amd64.zip`    |
 | Windows arm64   | `slim-otelcol-windows-arm64.zip` (1) |

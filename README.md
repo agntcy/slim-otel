@@ -16,6 +16,9 @@ The script downloads the release binary for your platform, verifies it against
 header of [`install.sh`](install.sh) (or run `bash install.sh --help`) for all
 environment overrides.
 
+On macOS, only Apple silicon (`arm64`) is supported. There is no Intel macOS build,
+use [Building the Collector](#building-the-collector) instead.
+
 ### Windows
 
 Install with PowerShell (Windows PowerShell 5.1 or PowerShell 7+):
@@ -72,7 +75,6 @@ through x64 emulation.
 |---------------|--------------|------------------------------------|---------------|
 | Linux         | amd64        | `slim-otelcol-linux-amd64`         | Supported     |
 | Linux         | arm64        | `slim-otelcol-linux-arm64`         | Supported     |
-| macOS         | amd64        | `slim-otelcol-macos-amd64`         | Supported     |
 | macOS         | arm64        | `slim-otelcol-macos-arm64`         | Supported     |
 | Windows       | amd64        | `slim-otelcol-windows-amd64.zip`   | Supported     |
 | Windows       | arm64        | `slim-otelcol-windows-arm64.zip`   | Supported (1) |

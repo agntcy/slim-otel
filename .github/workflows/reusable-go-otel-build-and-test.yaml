@@ -269,11 +269,6 @@ jobs:
             arch: arm64
             target: macos-arm64
             ext: ""
-          - runner: macos-15-intel
-            os: macos
-            arch: amd64
-            target: macos-amd64
-            ext: ""
           # Built natively with MinGW-w64 (slim-bindings-go links a Rust
           # x86_64-pc-windows-gnu static library).
           - runner: windows-2025
