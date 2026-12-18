@@ -6,6 +6,7 @@ package slimexporter
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/collector/confmap"
 
@@ -508,5 +509,31 @@ func TestChannelsConfig_SkipUnreachableParticipants(t *testing.T) {
 	}
 	if def.SkipUnreachableParticipants {
 		t.Error("SkipUnreachableParticipants default = true, want false")
+	}
+}
+
+func TestConfig_ParticipantsCheckInterval(t *testing.T) {
+	cfg := createDefaultConfig().(*Config)
+	if cfg.ParticipantsCheckInterval != defaultParticipantsCheckInterval {
+		t.Errorf("default interval = %v, want %v", cfg.ParticipantsCheckInterval, defaultParticipantsCheckInterval)
+	}
+
+	var got Config
+	err := confmap.NewFromStringMap(map[string]any{"participants-check-interval": "5s"}).Unmarshal(&got)
+	if err != nil {
+		t.Fatalf("Unmarshal() unexpected error = %v", err)
+	}
+	if got.ParticipantsCheckInterval != 5*time.Second {
+		t.Errorf("interval = %v, want 5s", got.ParticipantsCheckInterval)
+	}
+
+	cfg = &Config{
+		ConnectionConfig:          &slimconfig.ConnectionConfig{Address: "http://localhost:46357"},
+		ExporterNames:             &slimconfig.SignalNames{Traces: strPtr("test/traces")},
+		SharedSecret:              "test-secret",
+		ParticipantsCheckInterval: -time.Second,
+	}
+	if err := cfg.Validate(); err == nil {
+		t.Error("Validate() expected an error for a negative interval")
 	}
 }

@@ -5,6 +5,7 @@ package slimcommon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -245,7 +246,11 @@ func (s *SessionsList) DeleteAll(ctx context.Context, app *slim.App) {
 	s.idToName = nil
 }
 
-// PublishToAll publishes data to all sessions and returns a list of closed session IDs
+// PublishToAll publishes data to all sessions and returns a list of closed session IDs.
+// A failure on one session does not prevent publishing to the others: the
+// remaining sessions are still attempted and all failures are returned joined
+// in a single error. The closed session IDs are returned even when err is set,
+// so the caller can remove them.
 func (s *SessionsList) PublishToAll(ctx context.Context, data []byte) ([]uint32, error) {
 	logger := LoggerFromContextOrDefault(ctx)
 
@@ -270,6 +275,7 @@ func (s *SessionsList) PublishToAll(ctx context.Context, data []byte) ([]uint32,
 	s.mutex.RUnlock()
 
 	var closedSessions []uint32
+	var errs []error
 	for id, session := range snapshot {
 
 		if err := session.PublishAndWait(data, nil, nil); err != nil {
@@ -278,10 +284,11 @@ func (s *SessionsList) PublishToAll(ctx context.Context, data []byte) ([]uint32,
 				closedSessions = append(closedSessions, id)
 				continue
 			}
-			logger.Error("Error sending "+string(s.signalType)+" message", zap.Error(err))
-			return closedSessions, err
+			logger.Error("Error sending "+string(s.signalType)+" message",
+				zap.Uint32("session_id", id), zap.Error(err))
+			errs = append(errs, fmt.Errorf("session %d: %w", id, err))
 		}
 	}
 
-	return closedSessions, nil
+	return closedSessions, errors.Join(errs...)
 }

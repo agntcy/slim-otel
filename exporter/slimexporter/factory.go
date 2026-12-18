@@ -36,7 +36,7 @@ func NewFactory() exporter.Factory {
 
 // createDefaultConfig creates the default configuration for the exporter
 func createDefaultConfig() component.Config {
-	return &Config{}
+	return &Config{ParticipantsCheckInterval: defaultParticipantsCheckInterval}
 }
 
 // createTracesExporter creates a trace exporter based on the config

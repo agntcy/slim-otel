@@ -329,7 +329,14 @@ Channels can also be configured. Each channel supports the following settings:
 - `mls-enabled` (default: `false`): Enable MLS encryption for the channel.
 - `skip-unreachable-participants` (default: `false`): Skip participants that do not
   reply to the invite (with a warning) instead of failing startup. Skipped
-  participants are not retried until the exporter restarts.
+  participants are invited again by the periodic participants check (see below),
+  or only at restart if the check is disabled.
+
+The exporter also periodically checks that the configured participants are online
+members of each channel and invites again the ones that are not. This is controlled by
+`participants-check-interval` (default: `1m`, `0` disables), set next to `channels`.
+A participant that died without leaving the group is detected only after a message to it
+could not be delivered.
 
 #### Configuring the Receiver Collector
 
