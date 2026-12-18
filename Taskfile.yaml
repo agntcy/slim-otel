@@ -19,8 +19,16 @@ vars:
     sh: go env GOARCH
   # Executable suffix for the target OS (windows only)
   EXE: '{{if eq .GOOS "windows"}}.exe{{end}}'
+  # Architecture of the OCB release asset to download. OCB publishes no
+  # windows_arm64 asset, so windows/arm64 uses the windows_amd64 build, which
+  # runs under x64 emulation on Windows 11 ARM (OCB only generates sources with
+  # --skip-compilation and shells out to the native arm64 go toolchain).
+  OCB_ARCH: '{{if and (eq .GOOS "windows") (eq .GOARCH "arm64")}}amd64{{else}}{{.GOARCH}}{{end}}'
   # Name of the release asset to download (windows assets carry an .exe suffix)
-  OCB_BINARY: ocb_{{.OCB_VERSION}}_{{.GOOS}}_{{.GOARCH}}{{.EXE}}
+  OCB_BINARY: ocb_{{.OCB_VERSION}}_{{.GOOS}}_{{.OCB_ARCH}}{{.EXE}}
+  # Linker flags for the collector build. On windows/arm64 (llvm-mingw) the
+  # default link imports a non-system libunwind.dll, so link statically there.
+  BUILD_LDFLAGS: '{{if and (eq .GOOS "windows") (eq .GOARCH "arm64")}}-s -w -extldflags=-static{{else}}-s -w{{end}}'
   # Name of the OCB binary on disk
   OCB_LOCAL: ocb{{.EXE}}
   OCB_URL: https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fbuilder%2Fv{{.OCB_VERSION}}/{{.OCB_BINARY}}
@@ -179,8 +187,8 @@ tasks:
     desc: Download OpenTelemetry Collector Builder for current architecture
     preconditions:
       - &windows-arch-supported
-        sh: '{{if and (eq .GOOS "windows") (ne .GOARCH "amd64")}}exit 1{{else}}true{{end}}'
-        msg: "{{.GOOS}}/{{.GOARCH}} is not supported yet: slim-bindings-go has no windows/arm64 cgo target and OCB has no windows_arm64 binary"
+        sh: '{{if and (eq .GOOS "windows") (ne .GOARCH "amd64") (ne .GOARCH "arm64")}}exit 1{{else}}true{{end}}'
+        msg: "{{.GOOS}}/{{.GOARCH}} is not supported: on windows only amd64 and arm64 are supported"
     cmds:
       - echo "Downloading OCB {{.OCB_VERSION}} for {{.GOOS}}/{{.GOARCH}} from {{.OCB_URL}}..."
       - curl --proto '=https' --tlsv1.2 -fL -o "{{.OCB_LOCAL}}" "{{.OCB_URL}}"
@@ -196,13 +204,13 @@ tasks:
       - fetch-and-run
     preconditions:
       - *windows-arch-supported
-      - sh: '{{if eq .GOOS "windows"}}command -v gcc{{else}}true{{end}}'
-        msg: "MinGW-w64 gcc is required to build on windows (cgo); install it and make sure gcc is on PATH"
+      - sh: '{{if eq .GOOS "windows"}}command -v "${CC:-gcc}"{{else}}true{{end}}'
+        msg: "A C compiler is required to build on windows (cgo): MinGW-w64 gcc on amd64, or llvm-mingw clang on arm64 (set CC=aarch64-w64-mingw32-clang); make sure it is on PATH"
     cmds:
       - echo "Generating collector sources..."
       - ./{{.OCB_LOCAL}} --config builder-config.yaml --skip-compilation
       - echo "Compiling with CGO enabled..."
-      - cd {{.COLLECTOR_OUTPUT}} && CGO_ENABLED=1 go build -trimpath -o slim-otelcol{{.EXE}} -ldflags="-s -w"
+      - cd {{.COLLECTOR_OUTPUT}} && CGO_ENABLED=1 go build -trimpath -o slim-otelcol{{.EXE}} -ldflags="{{.BUILD_LDFLAGS}}"
       - echo "Collector built successfully at {{.COLLECTOR_OUTPUT}}/slim-otelcol{{.EXE}}"
 
   collector:clean:

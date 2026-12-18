@@ -245,6 +245,10 @@ jobs:
 
     needs: [setup-environment]
 
+    # Experimental legs may fail without failing the job; an absent
+    # `experimental` key evaluates to null, i.e. false.
+    continue-on-error: ${{ matrix.platform.experimental == true }}
+
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -277,13 +281,16 @@ jobs:
             arch: amd64
             target: windows-amd64
             ext: ".exe"
-          # windows/arm64 is not supported yet (blocked upstream), see
-          # https://github.com/agntcy/slim-bindings/issues/181
-          # - runner: windows-11-arm
-          #   os: windows
-          #   arch: arm64
-          #   target: windows-arm64
-          #   ext: ".exe"
+          # Built natively on a Windows-on-ARM runner: slim-bindings-go links a
+          # Rust aarch64-pc-windows-gnullvm static library, so cgo needs the
+          # llvm-mingw toolchain. Experimental until the first successful run
+          # on real hardware; a failure here does not fail the job.
+          - runner: windows-11-arm
+            os: windows
+            arch: arm64
+            target: windows-arm64
+            ext: ".exe"
+            experimental: true
 
     steps:
       - name: Checkout Repo
@@ -298,9 +305,13 @@ jobs:
         run: |
           which go
 
+      - name: Setup llvm-mingw
+        if: matrix.platform.target == 'windows-arm64'
+        uses: ./.github/actions/setup-llvm-mingw
+
       - name: Setup MinGW-w64
         id: msys2
-        if: runner.os == 'Windows'
+        if: matrix.platform.target == 'windows-amd64'
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
@@ -310,7 +321,7 @@ jobs:
           path-type: inherit
 
       - name: Put MinGW-w64 gcc first on PATH
-        if: runner.os == 'Windows'
+        if: matrix.platform.target == 'windows-amd64'
         env:
           MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
         run: |
@@ -330,7 +341,7 @@ jobs:
           fi
 
       - name: Verify MinGW-w64 toolchain on PATH
-        if: runner.os == 'Windows'
+        if: matrix.platform.target == 'windows-amd64'
         run: |
           command -v gcc
           gcc --version
@@ -350,8 +361,34 @@ jobs:
       # The distribution sets no dist.version, so there is no --version flag.
       # `components` needs no config and proves the SLIM components are linked in.
       - name: Smoke test
+        if: matrix.platform.target != 'windows-arm64'
         run: |
           out="$(./slim-otelcol/slim-otelcol${{ matrix.platform.ext }} components)"
           echo "$out"
           grep -q 'slimreceiver' <<<"$out"
           grep -q 'slimexporter' <<<"$out"
+
+      # Clean PATH (no llvm-mingw bin dir) so that a missing non-system DLL
+      # (e.g. libunwind.dll) is not masked by the toolchain's own DLLs.
+      - name: Smoke test (clean PATH)
+        if: matrix.platform.target == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $out = (& ".\slim-otelcol\slim-otelcol.exe" components 2>&1 | Out-String)
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { throw "slim-otelcol.exe components exited with $LASTEXITCODE" }
+          foreach ($name in 'slimreceiver', 'slimexporter') {
+            if ($out -notmatch $name) { throw "'$name' not found in components output" }
+          }
+
+      - name: Check no MinGW runtime DLL imports
+        if: matrix.platform.target == 'windows-arm64'
+        run: |
+          imports="$(llvm-objdump -p slim-otelcol/slim-otelcol.exe | grep -i "DLL Name" || true)"
+          echo "$imports"
+          if grep -iE 'libunwind\.dll|libc\+\+\.dll|libwinpthread-1\.dll' <<<"$imports"; then
+            echo "::error::slim-otelcol.exe imports a MinGW runtime DLL (should be statically linked)"
+            exit 1
+          fi

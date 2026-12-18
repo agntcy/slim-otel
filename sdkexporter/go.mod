@@ -7,7 +7,7 @@ replace github.com/agntcy/slim-otel => ../
 replace github.com/agntcy/slim-otel/slimconfig => ../slimconfig
 
 require (
-	github.com/agntcy/slim-bindings-go/v3 v3.6.0
+	github.com/agntcy/slim-bindings-go/v3 v3.7.0
 	github.com/agntcy/slim-otel v0.5.0
 	github.com/agntcy/slim-otel/slimconfig v0.5.0
 	go.opentelemetry.io/otel v1.46.0
