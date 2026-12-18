@@ -3,7 +3,7 @@ module github.com/agntcy/slim-otel/slimconfig
 go 1.26.12
 
 require (
-	github.com/agntcy/slim-bindings-go/v3 v3.4.0
+	github.com/agntcy/slim-bindings-go/v3 v3.6.0
 	github.com/stretchr/testify v1.11.1
 )
 
