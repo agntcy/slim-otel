@@ -1,5 +1,5 @@
-github.com/agntcy/slim-bindings-go/v3 v3.6.0 h1:EtIqXKqpc4u8gMT/7/dqspJrNF+KDE9ef/2DbyOe0aU=
-github.com/agntcy/slim-bindings-go/v3 v3.6.0/go.mod h1:qOrzl6NkLQlvsy4RD4t8v6/NskBRilGG1vDdCLbcF50=
+github.com/agntcy/slim-bindings-go/v3 v3.7.0 h1:4hZxefg5CxHjWQOoXcfTQbi+IS639uiJjv36/qfY9bg=
+github.com/agntcy/slim-bindings-go/v3 v3.7.0/go.mod h1:qOrzl6NkLQlvsy4RD4t8v6/NskBRilGG1vDdCLbcF50=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

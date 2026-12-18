@@ -5,7 +5,7 @@ go 1.26.12
 replace github.com/agntcy/slim-otel/slimconfig => ./slimconfig
 
 require (
-	github.com/agntcy/slim-bindings-go/v3 v3.6.0
+	github.com/agntcy/slim-bindings-go/v3 v3.7.0
 	github.com/agntcy/slim-otel/slimconfig v0.5.0
 	github.com/stretchr/testify v1.11.1
 	go.uber.org/zap v1.27.1

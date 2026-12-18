@@ -16,6 +16,9 @@ jobs:
   build:
     name: "build-${{ matrix.platform.target }}"
     runs-on: ${{ matrix.platform.runner }}
+    # Experimental legs may fail without failing the build job (and so the
+    # release); an absent `experimental` key evaluates to null, i.e. false.
+    continue-on-error: ${{ matrix.platform.experimental == true }}
     defaults:
       run:
         shell: bash
@@ -38,11 +41,14 @@ jobs:
           - runner: windows-2025
             target: windows-amd64
             ext: ".exe"
-          # windows/arm64 is not supported yet (blocked upstream), see
-          # https://github.com/agntcy/slim-bindings/issues/181
-          # - runner: windows-11-arm
-          #   target: windows-arm64
-          #   ext: ".exe"
+          # Built natively on a Windows-on-ARM runner: slim-bindings-go links a
+          # Rust aarch64-pc-windows-gnullvm static library, so cgo needs the
+          # llvm-mingw toolchain. Experimental until the first successful run
+          # on real hardware; a failure here does not block the release.
+          - runner: windows-11-arm
+            target: windows-arm64
+            ext: ".exe"
+            experimental: true
 
     steps:
       - name: Checkout Repo
@@ -51,9 +57,13 @@ jobs:
       - name: Setup Go
         uses: ./.github/actions/setup-go
 
+      - name: Setup llvm-mingw
+        if: matrix.platform.target == 'windows-arm64'
+        uses: ./.github/actions/setup-llvm-mingw
+
       - name: Setup MinGW-w64
         id: msys2
-        if: runner.os == 'Windows'
+        if: matrix.platform.target == 'windows-amd64'
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
@@ -63,7 +73,7 @@ jobs:
           path-type: inherit
 
       - name: Put MinGW-w64 gcc first on PATH
-        if: runner.os == 'Windows'
+        if: matrix.platform.target == 'windows-amd64'
         env:
           MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
         run: |
@@ -83,7 +93,7 @@ jobs:
           fi
 
       - name: Verify MinGW-w64 toolchain on PATH
-        if: runner.os == 'Windows'
+        if: matrix.platform.target == 'windows-amd64'
         run: |
           command -v gcc
           gcc --version
@@ -107,11 +117,37 @@ jobs:
       # The distribution sets no dist.version, so there is no --version flag.
       # `components` needs no config and proves the SLIM components are linked in.
       - name: Smoke test
+        if: matrix.platform.target != 'windows-arm64'
         run: |
           out="$(./slim-otelcol/slim-otelcol${{ matrix.platform.ext }} components)"
           echo "$out"
           grep -q 'slimreceiver' <<<"$out"
           grep -q 'slimexporter' <<<"$out"
+
+      # Clean PATH (no llvm-mingw bin dir) so that a missing non-system DLL
+      # (e.g. libunwind.dll) is not masked by the toolchain's own DLLs.
+      - name: Smoke test (clean PATH)
+        if: matrix.platform.target == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $out = (& ".\slim-otelcol\slim-otelcol.exe" components 2>&1 | Out-String)
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { throw "slim-otelcol.exe components exited with $LASTEXITCODE" }
+          foreach ($name in 'slimreceiver', 'slimexporter') {
+            if ($out -notmatch $name) { throw "'$name' not found in components output" }
+          }
+
+      - name: Check no MinGW runtime DLL imports
+        if: matrix.platform.target == 'windows-arm64'
+        run: |
+          imports="$(llvm-objdump -p slim-otelcol/slim-otelcol.exe | grep -i "DLL Name" || true)"
+          echo "$imports"
+          if grep -iE 'libunwind\.dll|libc\+\+\.dll|libwinpthread-1\.dll' <<<"$imports"; then
+            echo "::error::slim-otelcol.exe imports a MinGW runtime DLL (should be statically linked)"
+            exit 1
+          fi
 
       - name: Rename binary
         if: runner.os != 'Windows'
@@ -134,6 +170,9 @@ jobs:
   release:
     name: Create GitHub Release
     needs: build
+    # An experimental leg that fails under continue-on-error leaves the
+    # build job result as success, so this only skips on real failures.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -146,6 +185,14 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+
+      - name: Warn if the experimental windows-arm64 build is missing
+        run: |
+          if [ ! -f artifacts/slim-otelcol-windows-arm64.zip ]; then
+            msg="slim-otelcol-windows-arm64.zip is missing: the experimental windows-arm64 build failed, so this release has no Windows arm64 binary."
+            echo "::warning::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # Must run before any signature/provenance sidecars are created, so that
       # only the release assets (binaries and the Windows zip) are hashed.

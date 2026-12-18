@@ -85,7 +85,12 @@ Prerequisites: a clean working tree on an up-to-date `main`, and
 7. **GitHub release.** Pushing the root tag (`v0.4.0`) triggers the release
    workflow, which builds the binaries and creates the GitHub release (see
    [Release artifacts](#release-artifacts)). Edit the release notes there once it
-   has been created.
+   has been created. Verify the assets with `gh release view <tag> --json assets`:
+   every platform in the table below (once Windows arm64 is part of the matrix, including
+   `slim-otelcol-windows-arm64.zip`), its line in `sha256sums.txt`, and its
+   `.sigstore.json` and `.intoto.jsonl` files must be present. The Windows arm64 build
+   is experimental: if it failed, the release is created without the arm64 zip (the job
+   summary shows a warning) and the WinGet manifest only has the x64 installer.
 
 8. **Check availability.** Request the modules through the Go proxy so they are
    cached, for example:
@@ -106,8 +111,13 @@ collector for each platform in its build matrix and publishes a GitHub release w
 | Linux arm64     | `slim-otelcol-linux-arm64`          |
 | macOS arm64     | `slim-otelcol-macos-arm64`          |
 | Windows amd64   | `slim-otelcol-windows-amd64.zip`    |
+| Windows arm64   | `slim-otelcol-windows-arm64.zip` (1) |
 
-The Unix assets are bare binaries. The Windows asset is a ZIP with `slim-otelcol.exe`
+(1) Only present in releases built after Windows arm64 support landed. The releases
+v0.4.0, v0.4.1 and v0.5.0 carry only the amd64 zip. See
+[How Windows arm64 is built](#how-windows-arm64-is-built).
+
+The Unix assets are bare binaries. The Windows assets are ZIPs with `slim-otelcol.exe`
 at its root. In addition, every release contains:
 
 - `sha256sums.txt`: SHA-256 checksums of the assets (used by `install.sh` and
@@ -116,6 +126,11 @@ at its root. In addition, every release contains:
   signature bundle for each asset.
 - `<asset>.intoto.jsonl`: the build provenance attestation for each asset.
 
+Signing and attestation run on the Ubuntu `release` job, not on the build runners
+(cosign has no Windows arm64 build, so nothing is signed on the arm64 runner). The
+Windows arm64 zip is covered by the same `sha256sums.txt`, `.sigstore.json` and
+`.intoto.jsonl` sidecars as the other assets.
+
 ### WinGet manifests
 
 At the end of the release, the workflow dispatches
@@ -123,6 +138,13 @@ At the end of the release, the workflow dispatches
 It renders WinGet manifests for package `AGNTCY.slim-otelcol` from the release,
 validates them on a Windows runner (`winget validate`, then a local install and a
 `slim-otelcol components` smoke run), and pushes them to the `<org>/winget-pkgs` fork.
+
+The manifest always has an `x64` installer (required). It gets a second `arm64`
+installer when the release has `slim-otelcol-windows-arm64.zip`; the arm64 installer is
+optional, so manifests for older releases and for releases whose arm64 build failed are
+rendered with the x64 installer only. An informational `smoke-windows-arm64` job runs
+the arm64 zip on the `windows-11-arm` runner. It is `continue-on-error` and never
+blocks publishing.
 
 Publishing requires:
 
@@ -143,13 +165,43 @@ To re-run the manifest step for an existing release, start the workflow manually
 the run only renders and validates. Run it from the tag itself or, for a release made
 before the workflow existed, from `main`.
 
-### Windows arm64
+## How Windows arm64 is built
 
-Only Windows amd64 is released. Windows arm64 is blocked upstream
-([agntcy/slim-bindings#181](https://github.com/agntcy/slim-bindings/issues/181):
-`slim-bindings-go` has no `windows,arm64` cgo flags, and the OpenTelemetry Collector
-Builder has no `windows_arm64` binary). Windows 11 on ARM runs the amd64 build under
-emulation, so the WinGet manifest has a single `x64` installer.
+Windows arm64 is built natively on GitHub's `windows-11-arm` runner, both in PR CI
+(`reusable-go-otel-build-and-test.yaml`, `windows-arm64` leg) and in `release.yaml`
+(`windows-arm64` matrix entry).
+
+- **Toolchain.** `slim-bindings-go` v3.7.0 or later is required
+  ([agntcy/slim-bindings#182](https://github.com/agntcy/slim-bindings/pull/182),
+  closing [#181](https://github.com/agntcy/slim-bindings/issues/181)). It links a Rust
+  `aarch64-pc-windows-gnullvm` static library and needs the llvm-mingw (UCRT) toolchain
+  with `CC=aarch64-w64-mingw32-clang`. The amd64 build still uses MinGW-w64 `gcc`
+  (`mingw-w64-x86_64-gcc` from MSYS2 MINGW64).
+- **llvm-mingw pin.** The action
+  [`.github/actions/setup-llvm-mingw`](../.github/actions/setup-llvm-mingw/action.yaml)
+  installs a pinned llvm-mingw version and verifies its SHA-256. To refresh it, list the
+  assets and digests of the new version and update both the version and the SHA-256 in
+  `action.yaml`:
+
+  ```sh
+  gh release view <ver> --repo mstorsjo/llvm-mingw --json assets --jq '.assets[] | "\(.name) \(.digest)"'
+  ```
+
+- **Static link.** On windows/arm64 the collector is linked with
+  `-extldflags=-static`, so the binary needs no non-system DLLs (the default link would
+  import a `libunwind.dll`).
+- **OCB under emulation.** The OpenTelemetry Collector Builder (pinned `0.145.0`) has no
+  `windows_arm64` binary, so the Taskfile downloads the `windows_amd64` one, which runs
+  under x64 emulation on Windows 11 on ARM. It only generates sources
+  (`--skip-compilation`); the native arm64 Go toolchain compiles them.
+- **Experimental.** The arm64 build is marked `experimental: true` (`continue-on-error`)
+  until its first real run on Windows on ARM has proven stable. If it fails during a
+  release, the release is still created without the arm64 zip, with a warning in the job
+  summary, and the WinGet manifest then has only the x64 installer.
+
+Follow-up: after one release with a verified arm64 asset, remove `experimental: true`
+in `release.yaml` and in the reusable workflow so arm64 failures block like the other
+platforms.
 
 ## Fixing a bad tag
 

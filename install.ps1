@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Install slim-otelcol - the SLIM OpenTelemetry Collector distribution - on
-# Windows (amd64; Windows 11 on ARM runs the x64 build through emulation).
+# Windows (amd64 and arm64; on Windows 11 on ARM the native arm64 build is used,
+# falling back to the x64 build, which runs under emulation, for releases that
+# do not publish an arm64 zip).
 # Intended as a simple alternative until the WinGet package is available.
 #
 # Usage (Windows PowerShell 5.1 or PowerShell 7+):
@@ -38,7 +40,6 @@ function Install-SlimOtelcol {
     $repoName = 'slim-otel'
     $binaryName = 'slim-otelcol.exe'
     $releasePrefix = 'v'
-    $target = 'windows-amd64'
 
     $defaultFeedUrl = "https://github.com/$repoOwner/$repoName/releases.atom"
     $defaultApiUrl = "https://api.github.com/repos/$repoOwner/$repoName/releases?per_page=100"
@@ -132,13 +133,15 @@ function Install-SlimOtelcol {
         throw 'this installer supports Windows only; on Linux and macOS use install.sh'
     }
 
+    # Ask the OS rather than the process: an x64 PowerShell running under
+    # emulation on Windows ARM64 reports AMD64 in PROCESSOR_ARCHITECTURE.
     $arch = Get-OsArchitecture
+    # Targets to try, in order. Only a missing asset (HTTP 404) moves on to the
+    # next one; other download failures and checksum mismatches always abort.
     switch -Regex ($arch) {
-        '^(X64|AMD64)$' { }
-        '^(Arm64|ARM64)$' {
-            Write-Host 'note: native windows/arm64 builds are not available yet; installing the x64 build, which runs under emulation'
-        }
-        default { throw "unsupported Windows architecture '$arch'; only x64 is supported" }
+        '^(X64|AMD64)$' { $targets = @('windows-amd64') }
+        '^(Arm64|ARM64)$' { $targets = @('windows-arm64', 'windows-amd64') }
+        default { throw "unsupported Windows architecture '$arch'; supported architectures are x64 (AMD64) and ARM64" }
     }
 
     $releaseTag = Resolve-ReleaseTag
@@ -148,17 +151,41 @@ function Install-SlimOtelcol {
     if (-not $baseUrl) { $baseUrl = $defaultDownloadBaseUrl }
     $releaseDirUrl = "$($baseUrl.TrimEnd('/'))/$releaseTag"
 
-    $assetName = "slim-otelcol-$target.zip"
     $checksumName = 'sha256sums.txt'
 
     $workDir = Join-Path ([System.IO.Path]::GetTempPath()) ("slim-otelcol-" + [System.Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $workDir | Out-Null
     try {
-        $zipPath = Join-Path $workDir $assetName
         $checksumPath = Join-Path $workDir $checksumName
 
-        Write-Step "downloading $assetName ($releaseTag)"
-        Invoke-WebRequest -UseBasicParsing -Uri "$releaseDirUrl/$assetName" -OutFile $zipPath
+        # Try the native build first. Releases before windows/arm64 support only
+        # carry the amd64 zip, so a missing arm64 zip falls back to it.
+        $assetName = $null
+        $zipPath = $null
+        $downloadError = $null
+        for ($i = 0; $i -lt $targets.Count; $i++) {
+            $assetName = "slim-otelcol-$($targets[$i]).zip"
+            $zipPath = Join-Path $workDir $assetName
+            try {
+                Write-Step "downloading $assetName ($releaseTag)"
+                Invoke-WebRequest -UseBasicParsing -Uri "$releaseDirUrl/$assetName" -OutFile $zipPath
+                $downloadError = $null
+                break
+            } catch {
+                $downloadError = "could not download $assetName from ${releaseDirUrl}: $($_.Exception.Message)"
+                $status = $null
+                if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
+                    $status = [int]$_.Exception.Response.StatusCode
+                }
+                # Only a missing asset (404) means "no such build in this release";
+                # any other failure (network, 5xx) must not silently pick another build.
+                if ($status -ne 404) { break }
+                if ($i -lt $targets.Count - 1) {
+                    Write-Host "note: release $releaseTag has no native $($targets[$i]) build; installing the $($targets[$i + 1]) build instead, which runs under emulation"
+                }
+            }
+        }
+        if ($downloadError) { throw $downloadError }
 
         Write-Step "downloading $checksumName"
         Invoke-WebRequest -UseBasicParsing -Uri "$releaseDirUrl/$checksumName" -OutFile $checksumPath
