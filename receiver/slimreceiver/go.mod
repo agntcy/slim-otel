@@ -9,7 +9,7 @@ replace github.com/agntcy/slim-otel/slimconfig => ../../slimconfig
 replace github.com/agntcy/slim-otel/internal/sharedcomponent => ../../internal/sharedcomponent
 
 require (
-	github.com/agntcy/slim-bindings-go/v3 v3.6.0
+	github.com/agntcy/slim-bindings-go/v3 v3.7.0
 	github.com/agntcy/slim-otel v0.5.0
 	github.com/agntcy/slim-otel/internal/sharedcomponent v0.5.0
 	github.com/agntcy/slim-otel/slimconfig v0.5.0

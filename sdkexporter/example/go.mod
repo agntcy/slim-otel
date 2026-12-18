@@ -22,7 +22,7 @@ require (
 )
 
 require (
-	github.com/agntcy/slim-bindings-go/v3 v3.6.0 // indirect
+	github.com/agntcy/slim-bindings-go/v3 v3.7.0 // indirect
 	github.com/agntcy/slim-otel v0.5.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect

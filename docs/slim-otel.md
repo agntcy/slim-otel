@@ -56,14 +56,17 @@ Collector with a test application to send and receive telemetry data.
 - [Task](https://taskfile.dev/installation/) for executing build
   and run commands.
 
-On Windows, Docker Desktop is needed for the SLIM node. Go, Task, and a MinGW-w64
-`gcc` (for example `mingw-w64-x86_64-gcc` from [MSYS2](https://www.msys2.org/)) are
-only needed if you build the collector from source; see "Building on Windows" in the
+On Windows, Docker Desktop is needed for the SLIM node. Go, Task, and a cgo C
+compiler are only needed if you build the collector from source: a MinGW-w64 `gcc`
+(for example `mingw-w64-x86_64-gcc` from [MSYS2](https://www.msys2.org/)) on
+amd64, or [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases)
+(`CC=aarch64-w64-mingw32-clang`) on Windows on ARM; see "Building on Windows" in the
 [README](https://github.com/agntcy/slim-otel#building-on-windows). Alternatively,
 install a prebuilt collector with
 `irm https://raw.githubusercontent.com/agntcy/slim-otel/main/install.ps1 | iex` (or
 `winget install AGNTCY.slim-otelcol` once the package is available), and skip the
-build step below. The commands in this tutorial are written for a POSIX shell
+build step below. The installer picks the native arm64 build on Windows on ARM when
+the release has one, and otherwise the amd64 build, which runs under emulation. The commands in this tutorial are written for a POSIX shell
 (Linux, macOS, or Git Bash on Windows); PowerShell equivalents are noted where they differ.
 
 ### Setting Up the SLIM Node

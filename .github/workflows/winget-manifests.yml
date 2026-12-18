@@ -56,6 +56,7 @@ jobs:
       manifest_rel_dir: ${{ steps.render.outputs.manifest_rel_dir }}
       package_version: ${{ steps.render.outputs.package_version }}
       release_url: ${{ steps.render.outputs.release_url }}
+      has_arm64: ${{ steps.render.outputs.has_arm64 }}
     steps:
       - name: Render WinGet manifests
         id: render
@@ -73,13 +74,49 @@ jobs:
           release=$(gh api "repos/$REPO/releases/tags/$RELEASE_TAG")
           release_date=$(jq -r '.published_at[0:10]' <<<"$release")
           release_url=$(jq -r '.html_url' <<<"$release")
-          asset() { # <archive name> <field>
-            jq -er --arg n "$1" --arg f "$2" '.assets[] | select(.name == $n) | .[$f]' <<<"$release"
+          asset() { # <archive name> <field>; prints nothing if the asset or field is missing
+            jq -r --arg n "$1" --arg f "$2" \
+              '[.assets[] | select(.name == $n) | .[$f] // empty] | first // empty' <<<"$release"
           }
-          amd64_url=$(asset slim-otelcol-windows-amd64.zip browser_download_url)
           # GitHub's asset digests are "sha256:<hex>"; WinGet wants uppercase hex.
-          amd64_sha=$(asset slim-otelcol-windows-amd64.zip digest | sed 's/^sha256://' | tr a-f A-F)
+          sha256_of() { # <archive name>
+            local digest
+            digest=$(asset "$1" digest)
+            digest="${digest#sha256:}"
+            if [[ "$digest" =~ ^[0-9a-fA-F]{64}$ ]]; then
+              tr a-f A-F <<<"$digest"
+            fi
+          }
 
+          # x64 is required: every release carries it.
+          amd64_zip=slim-otelcol-windows-amd64.zip
+          amd64_url=$(asset "$amd64_zip" browser_download_url)
+          if [ -z "$amd64_url" ]; then
+            echo "::error::release $RELEASE_TAG has no $amd64_zip asset"
+            exit 1
+          fi
+          amd64_sha=$(sha256_of "$amd64_zip")
+          if [ -z "$amd64_sha" ]; then
+            echo "::error::release $RELEASE_TAG asset $amd64_zip has no usable sha256 digest"
+            exit 1
+          fi
+
+          # arm64 is optional: only releases after windows/arm64 support carry it.
+          arm64_zip=slim-otelcol-windows-arm64.zip
+          arm64_url=$(asset "$arm64_zip" browser_download_url)
+          arm64_sha=
+          if [ -n "$arm64_url" ]; then
+            arm64_sha=$(sha256_of "$arm64_zip")
+            if [ -z "$arm64_sha" ]; then
+              echo "::error::release $RELEASE_TAG asset $arm64_zip has no usable sha256 digest"
+              exit 1
+            fi
+            has_arm64=true
+            echo "::notice::rendering an arm64 installer from $arm64_zip"
+          else
+            has_arm64=false
+            echo "::notice::release $RELEASE_TAG has no $arm64_zip; rendering an x64-only installer (releases from before windows/arm64 support only carry the x64 zip)"
+          fi
           rel_dir="manifests/a/AGNTCY/slim-otelcol/$version"
           dir="dist/winget/$rel_dir"
           mkdir -p "$dir"
@@ -126,14 +163,17 @@ jobs:
           ManifestVersion: $MANIFEST_VERSION
           EOF
 
-          # slim-otelcol.exe sits at the root of the zip. Only windows/amd64 is
-          # published: windows/arm64 is blocked upstream (agntcy/slim-bindings#181),
-          # so there is deliberately no arm64 installer entry. Windows 11 on ARM
-          # installs and runs this x64 package under emulation.
-          # There is intentionally no VC++ redistributable PackageDependency: the
-          # Windows build links a MinGW (-gnu) static library, so the .exe should not
-          # need it. The validate job's install + run smoke test re-checks this; add
-          # Microsoft.VCRedist.2015+.x64 here if that test ever fails on a missing DLL.
+          # slim-otelcol.exe sits at the root of each zip. The x64 installer is
+          # always rendered; the arm64 one only when the release carries
+          # slim-otelcol-windows-arm64.zip (older releases do not, and Windows 11
+          # on ARM then installs and runs the x64 package under emulation).
+          # There is intentionally no VC++ redistributable PackageDependency: both
+          # Windows builds link the MinGW/llvm-mingw UCRT static libraries (arm64 is
+          # built with llvm-mingw), so the .exe should not need it. The validate
+          # job's install + run smoke test re-checks this for x64, and the optional
+          # smoke-windows-arm64 job runs the arm64 .exe on a clean PATH; add the
+          # matching Microsoft.VCRedist.2015+ PackageDependency here if either ever
+          # fails on a missing DLL.
           cat > "$dir/$PACKAGE_IDENTIFIER.installer.yaml" <<EOF
           # yaml-language-server: \$schema=https://aka.ms/winget-manifest.installer.$MANIFEST_VERSION.schema.json
 
@@ -151,6 +191,15 @@ jobs:
           - Architecture: x64
             InstallerUrl: $amd64_url
             InstallerSha256: $amd64_sha
+          EOF
+          if [ "$has_arm64" = true ]; then
+            cat >> "$dir/$PACKAGE_IDENTIFIER.installer.yaml" <<EOF
+          - Architecture: arm64
+            InstallerUrl: $arm64_url
+            InstallerSha256: $arm64_sha
+          EOF
+          fi
+          cat >> "$dir/$PACKAGE_IDENTIFIER.installer.yaml" <<EOF
           ManifestType: installer
           ManifestVersion: $MANIFEST_VERSION
           EOF
@@ -158,6 +207,7 @@ jobs:
           for f in "$dir"/*.yaml; do echo "--- $f"; cat "$f"; done
           {
             echo "manifest_rel_dir=$rel_dir"
+            echo "has_arm64=$has_arm64"
             echo "package_version=$version"
             echo "release_url=$release_url"
           } >> "$GITHUB_OUTPUT"
@@ -203,6 +253,55 @@ jobs:
           $env:PATH = "$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:PATH"
           # No --version flag: the distribution sets no dist.version.
           $components = slim-otelcol components | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "slim-otelcol components failed with exit $LASTEXITCODE" }
+          Write-Host $components
+          if ($components -notmatch 'slimreceiver' -or $components -notmatch 'slimexporter') {
+            throw "slim-otelcol components did not list the SLIM receiver and exporter"
+          }
+
+  # Informational: runs the native arm64 build on a Windows ARM runner. winget may
+  # be missing from that image, so this runs the released zip directly rather
+  # than installing through winget, and it never gates publishing.
+  smoke-windows-arm64:
+    needs: render-winget-manifests
+    if: needs.render-winget-manifests.outputs.has_arm64 == 'true'
+    runs-on: windows-11-arm
+    continue-on-error: true
+    steps:
+      - name: Download and verify slim-otelcol-windows-arm64.zip
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = 'slim-otelcol-windows-arm64.zip'
+          foreach ($pattern in @($asset, 'sha256sums.txt')) {
+            gh release download $env:RELEASE_TAG --repo $env:REPO --pattern $pattern --dir arm64
+            if ($LASTEXITCODE -ne 0) { throw "gh release download $pattern failed with exit $LASTEXITCODE" }
+          }
+          $expected = $null
+          foreach ($line in (Get-Content -LiteralPath 'arm64/sha256sums.txt')) {
+            if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?(\S+)\s*$' -and $Matches[2] -eq $asset) {
+              $expected = $Matches[1].ToLowerInvariant()
+              break
+            }
+          }
+          if (-not $expected) { throw "sha256sums.txt has no SHA-256 for $asset" }
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath "arm64/$asset").Hash.ToLowerInvariant()
+          if ($expected -ne $actual) { throw "$asset checksum mismatch: expected $expected, got $actual" }
+          Expand-Archive -LiteralPath "arm64/$asset" -DestinationPath arm64/extracted -Force
+
+      - name: Run slim-otelcol on a clean PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Only the system directories, so a DLL found anywhere else (a toolchain
+          # or runtime on the runner image) cannot mask a missing dependency.
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $exe = Join-Path $PWD 'arm64/extracted/slim-otelcol.exe'
+          $components = & $exe components | Out-String
           if ($LASTEXITCODE -ne 0) { throw "slim-otelcol components failed with exit $LASTEXITCODE" }
           Write-Host $components
           if ($components -notmatch 'slimreceiver' -or $components -notmatch 'slimexporter') {

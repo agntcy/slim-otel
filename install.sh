@@ -6,7 +6,8 @@
 # (Linux and macOS only). On Windows, run in PowerShell:
 #   irm https://raw.githubusercontent.com/agntcy/slim-otel/main/install.ps1 | iex
 # or `winget install AGNTCY.slim-otelcol` once the package is available, or
-# download slim-otelcol-windows-amd64.zip from the GitHub release page.
+# download slim-otelcol-windows-amd64.zip (or slim-otelcol-windows-arm64.zip on
+# Windows on ARM, where published) from the GitHub release page.
 #
 # Usage:
 #   bash <(curl -fsSL https://raw.githubusercontent.com/agntcy/slim-otel/main/install.sh)
@@ -252,7 +253,7 @@ resolve_target() {
       esac
       ;;
     *)
-      die "this installer supports Linux and macOS hosts only; on Windows, run 'irm https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/install.ps1 | iex' in PowerShell, run 'winget install AGNTCY.slim-otelcol', or download slim-otelcol-windows-amd64.zip from https://github.com/${REPO_OWNER}/${REPO_NAME}/releases"
+      die "this installer supports Linux and macOS hosts only; on Windows, run 'irm https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/install.ps1 | iex' in PowerShell, run 'winget install AGNTCY.slim-otelcol', or download slim-otelcol-windows-amd64.zip (x64) or slim-otelcol-windows-arm64.zip (ARM64) from https://github.com/${REPO_OWNER}/${REPO_NAME}/releases"
       ;;
   esac
 }

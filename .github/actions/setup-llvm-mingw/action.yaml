@@ -1,0 +1,67 @@
+# Copyright AGNTCY Contributors (https://github.com/agntcy)
+# SPDX-License-Identifier: Apache-2.0
+
+---
+
+name: Setup llvm-mingw
+description: >-
+  Install the llvm-mingw (UCRT, aarch64 host) toolchain as the cgo C compiler on
+  Windows arm64 runners. Puts it first on PATH and exports CC and CGO_ENABLED.
+  Run after the Go setup, it also checks that Go targets arm64.
+runs:
+  using: "composite"
+  steps:
+    - name: Install and verify llvm-mingw
+      shell: bash
+      env:
+        # To refresh: pick a release on https://github.com/mstorsjo/llvm-mingw/releases,
+        # set its version and the SHA-256 of llvm-mingw-<version>-ucrt-aarch64.zip
+        # (`gh release view <version> -R mstorsjo/llvm-mingw --json assets
+        #   --jq '.assets[] | "\(.name) \(.digest)"'`).
+        LLVM_MINGW_VERSION: "20261215"
+        LLVM_MINGW_SHA256: "229e7ee3a76c1a8a1814691508bbd1671976262f7b63b9c260aeac3bad047bc6"
+      run: |
+        set -euo pipefail
+
+        LLVM_MINGW_NAME="llvm-mingw-${LLVM_MINGW_VERSION}-ucrt-aarch64"
+        TMP_DIR="$(cygpath -u "$RUNNER_TEMP")"
+
+        # bsdtar ships with Windows and reads zip archives (Git Bash's tar does not).
+        TAR_EXE="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe"
+        test -x "$TAR_EXE"
+
+        echo "Setting up llvm-mingw ($LLVM_MINGW_VERSION)"
+        curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-all-errors \
+          -o "$TMP_DIR/$LLVM_MINGW_NAME.zip" \
+          "https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW_VERSION}/${LLVM_MINGW_NAME}.zip"
+        echo "${LLVM_MINGW_SHA256}  $TMP_DIR/$LLVM_MINGW_NAME.zip" | sha256sum -c -
+        "$TAR_EXE" -xf "$(cygpath -w "$TMP_DIR/$LLVM_MINGW_NAME.zip")" -C "$(cygpath -w "$TMP_DIR")"
+
+        LLVM_MINGW_BIN="$TMP_DIR/$LLVM_MINGW_NAME/bin"
+        test -x "$LLVM_MINGW_BIN/aarch64-w64-mingw32-clang.exe"
+
+        # GITHUB_PATH entries are prepended for later steps, so this toolchain
+        # wins over the other gcc/clang preinstalled on the image.
+        cygpath -w "$LLVM_MINGW_BIN" >> "$GITHUB_PATH"
+        {
+          echo "CC=aarch64-w64-mingw32-clang"
+          echo "CGO_ENABLED=1"
+        } >> "$GITHUB_ENV"
+
+        # GITHUB_PATH only applies to later steps, so check explicitly here.
+        PATH="$LLVM_MINGW_BIN:$PATH"
+        aarch64-w64-mingw32-clang --version
+        target="$(aarch64-w64-mingw32-clang -dumpmachine)"
+        echo "clang target: $target"
+        if ! [[ "$target" =~ ^aarch64-w64-(mingw32|windows-gnu)$ ]]; then
+          echo "::error::Expected clang target aarch64-w64-(mingw32|windows-gnu), got '$target'"
+          exit 1
+        fi
+
+        # An emulated amd64 Go would silently build the wrong architecture.
+        goarch="$(go env GOARCH)"
+        echo "go GOARCH: $goarch"
+        if [ "$goarch" != "arm64" ]; then
+          echo "::error::Expected go env GOARCH=arm64, got '$goarch'"
+          exit 1
+        fi
