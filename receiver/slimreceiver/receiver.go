@@ -101,7 +101,14 @@ func listenForSessions(ctx context.Context, r *slimReceiver) {
 			logger.Info("New session received")
 
 			// add session to the list
-			err = r.sessions.AddSession(ctx, session)
+			// a session with the same name may be stale (peer died without
+			// closing it): replace it and close the old one
+			stale, err := r.sessions.AddOrReplaceSession(ctx, session)
+			if stale != nil {
+				logger.Warn("Replacing stale session with same name")
+				// async: close may block on a dead peer and must not stall the listener
+				go func() { _ = r.app.DeleteSessionAndWait(stale) }()
+			}
 			if err != nil {
 				logger.Error("Failed to add new session", zap.Error(err))
 				continue
@@ -226,7 +233,7 @@ func handleSession(
 			if err != nil {
 				errMsg := err.Error()
 				switch {
-				case strings.Contains(errMsg, "session closed"):
+				case strings.Contains(strings.ToLower(errMsg), "closed"):
 					return
 				case strings.Contains(errMsg, "receive timeout waiting for message"):
 					// Normal timeout, continue

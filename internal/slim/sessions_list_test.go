@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	slim "github.com/agntcy/slim-bindings-go/v3"
 	"github.com/agntcy/slim-otel/slimconfig"
 )
 
@@ -286,5 +287,78 @@ func TestSessionsList_ConcurrentAccess(t *testing.T) {
 		}
 
 		wg.Wait()
+	})
+}
+
+// TestSessionsList_AddOrReplaceLocked tests replacing a stale session that has
+// the same name as a newly received one (peer died and re-created the channel).
+// Sessions are opaque pointers here: the map logic never dereferences them.
+func TestSessionsList_AddOrReplaceLocked(t *testing.T) {
+	const name = "agntcy/host/channel-logs"
+
+	t.Run("no existing session", func(t *testing.T) {
+		ss := NewSessionsList(slimconfig.SignalLogs)
+		sess := &slim.Session{}
+
+		stale, err := ss.addOrReplaceLocked(1, name, sess)
+		require.NoError(t, err)
+		assert.Nil(t, stale)
+		assert.Same(t, sess, ss.sessionsByID[1])
+		assert.Same(t, sess, ss.sessionsByName[name])
+	})
+
+	t.Run("same name replaces stale session", func(t *testing.T) {
+		ss := NewSessionsList(slimconfig.SignalLogs)
+		old, fresh := &slim.Session{}, &slim.Session{}
+
+		require.NoError(t, ss.addLocked(1, name, old))
+
+		// plain add is still rejected
+		require.ErrorContains(t, ss.addLocked(2, name, fresh), "already exists")
+
+		stale, err := ss.addOrReplaceLocked(2, name, fresh)
+		require.NoError(t, err)
+		assert.Same(t, old, stale)
+
+		assert.NotContains(t, ss.sessionsByID, uint32(1))
+		assert.NotContains(t, ss.idToName, uint32(1))
+		assert.Same(t, fresh, ss.sessionsByID[2])
+		assert.Same(t, fresh, ss.sessionsByName[name])
+		assert.Equal(t, name, ss.idToName[2])
+		assert.Len(t, ss.sessionsByID, 1)
+	})
+
+	t.Run("stale cleanup by old id does not remove new session", func(t *testing.T) {
+		ss := NewSessionsList(slimconfig.SignalLogs)
+		old, fresh := &slim.Session{}, &slim.Session{}
+		require.NoError(t, ss.addLocked(1, name, old))
+		_, err := ss.addOrReplaceLocked(2, name, fresh)
+		require.NoError(t, err)
+
+		_, err = ss.RemoveSessionByID(t.Context(), 1)
+		require.Error(t, err)
+		assert.Same(t, fresh, ss.sessionsByName[name])
+	})
+
+	t.Run("other sessions are untouched", func(t *testing.T) {
+		ss := NewSessionsList(slimconfig.SignalLogs)
+		other, old, fresh := &slim.Session{}, &slim.Session{}, &slim.Session{}
+		require.NoError(t, ss.addLocked(1, "other", other))
+		require.NoError(t, ss.addLocked(2, name, old))
+
+		_, err := ss.addOrReplaceLocked(3, name, fresh)
+		require.NoError(t, err)
+		assert.Same(t, other, ss.sessionsByName["other"])
+		assert.Len(t, ss.sessionsByID, 2)
+	})
+
+	t.Run("after DeleteAll nil maps", func(t *testing.T) {
+		ss := &SessionsList{signalType: slimconfig.SignalLogs}
+		fresh := &slim.Session{}
+
+		stale, err := ss.addOrReplaceLocked(1, name, fresh)
+		require.NoError(t, err)
+		assert.Nil(t, stale)
+		assert.Same(t, fresh, ss.sessionsByID[1])
 	})
 }
