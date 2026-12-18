@@ -32,9 +32,6 @@ jobs:
           - runner: macos-15
             target: macos-arm64
             ext: ""
-          - runner: macos-15-intel
-            target: macos-amd64
-            ext: ""
           # Built natively (no cross compile) with MinGW-w64 because the cgo
           # dependency slim-bindings-go links a Rust x86_64-pc-windows-gnu
           # static library.

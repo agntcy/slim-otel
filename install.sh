@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Install slim-otelcol — the SLIM OpenTelemetry Collector distribution
-# (Linux and macOS only). On Windows, run in PowerShell:
+# (Linux and macOS on Apple Silicon only). On Windows, run in PowerShell:
 #   irm https://raw.githubusercontent.com/agntcy/slim-otel/main/install.ps1 | iex
 # or `winget install AGNTCY.slim-otelcol` once the package is available, or
 # download slim-otelcol-windows-amd64.zip from the GitHub release page.
@@ -246,9 +246,9 @@ resolve_target() {
       ;;
     Darwin)
       case "$arch" in
-        x86_64|amd64) printf 'macos-amd64\n' ;;
         aarch64|arm64) printf 'macos-arm64\n' ;;
-        *) die "unsupported macOS architecture ${arch}; supported targets are x86_64 and arm64" ;;
+        x86_64|amd64) die "no prebuilt slim-otelcol is published for Intel macOS; build it from source, see https://github.com/${REPO_OWNER}/${REPO_NAME}#building-the-collector" ;;
+        *) die "unsupported macOS architecture ${arch}; slim-otelcol is only published for Apple Silicon (arm64)" ;;
       esac
       ;;
     *)
