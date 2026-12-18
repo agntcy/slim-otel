@@ -8,8 +8,8 @@ replace github.com/agntcy/slim-otel/slimconfig => ../../slimconfig
 
 require (
 	github.com/agntcy/slim-bindings-go/v3 v3.7.0
-	github.com/agntcy/slim-otel v0.5.0
-	github.com/agntcy/slim-otel/slimconfig v0.5.0
+	github.com/agntcy/slim-otel v0.5.1
+	github.com/agntcy/slim-otel/slimconfig v0.5.1
 	go.opentelemetry.io/collector/component v1.48.0
 	go.opentelemetry.io/collector/confmap v1.48.0
 	go.opentelemetry.io/collector/exporter v1.48.0
