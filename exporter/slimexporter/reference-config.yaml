@@ -334,8 +334,8 @@ exporter-names:
 #     # instead of failing startup. Skipped participants are invited again by
 #     # the participants check (participants-check-interval).
 #     # Type: bool
-#     # Default: false
-#     skip-unreachable-participants: false
+#     # Default: true
+#     skip-unreachable-participants: true
 #
 #   - channel-name: "agntcy/otel/channel-traces"
 #     signal: traces

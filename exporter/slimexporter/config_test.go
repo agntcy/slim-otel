@@ -487,28 +487,35 @@ func TestConfig_Validate_MultipleChannelsWithError(t *testing.T) {
 }
 
 func TestChannelsConfig_SkipUnreachableParticipants(t *testing.T) {
-	raw := map[string]any{
-		"channel-name":                  "agntcy/test/channel",
-		"signal":                        "traces",
-		"participants":                  []any{"agntcy/test/p1"},
-		"skip-unreachable-participants": true,
+	tests := []struct {
+		name  string
+		value any // nil: option not set
+		want  bool
+	}{
+		{name: "default is true", value: nil, want: true},
+		{name: "explicit true", value: true, want: true},
+		{name: "explicit false", value: false, want: false},
 	}
 
-	var got ChannelsConfig
-	if err := confmap.NewFromStringMap(raw).Unmarshal(&got); err != nil {
-		t.Fatalf("Unmarshal() unexpected error = %v", err)
-	}
-	if !got.SkipUnreachableParticipants {
-		t.Error("SkipUnreachableParticipants = false, want true")
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raw := map[string]any{
+				"channel-name": "agntcy/test/channel",
+				"signal":       "traces",
+				"participants": []any{"agntcy/test/p1"},
+			}
+			if tt.value != nil {
+				raw["skip-unreachable-participants"] = tt.value
+			}
 
-	delete(raw, "skip-unreachable-participants")
-	var def ChannelsConfig
-	if err := confmap.NewFromStringMap(raw).Unmarshal(&def); err != nil {
-		t.Fatalf("Unmarshal() unexpected error = %v", err)
-	}
-	if def.SkipUnreachableParticipants {
-		t.Error("SkipUnreachableParticipants default = true, want false")
+			var got ChannelsConfig
+			if err := confmap.NewFromStringMap(raw).Unmarshal(&got); err != nil {
+				t.Fatalf("Unmarshal() unexpected error = %v", err)
+			}
+			if got.skipUnreachable() != tt.want {
+				t.Errorf("skipUnreachable() = %v, want %v", got.skipUnreachable(), tt.want)
+			}
+		})
 	}
 }
 

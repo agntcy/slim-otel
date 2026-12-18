@@ -133,7 +133,7 @@ func createSessionsAndInvite(
 				inviteErr = fmt.Errorf("failed to invite participant %s for channel %s: %w", participant, channel, invErr)
 			}
 			if inviteErr != nil {
-				if !config.SkipUnreachableParticipants {
+				if !config.skipUnreachable() {
 					return inviteErr
 				}
 				logger.Warn("Skipping participant that could not be invited",
