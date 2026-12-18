@@ -26,6 +26,7 @@ Each channel in the `channels` array supports the following configuration:
 - `signal` (required): The signal type for this channel. Valid values are `traces`, `metrics`, or `logs`. Each channel handles one signal type.
 - `participants` (required): An array of participant identifiers to invite to the channel.
 - `mls-enabled` (default = `false`): Flag to enable or disable MLS (Message Layer Security) encryption for this channel.
+- `skip-unreachable-participants` (default = `false`): If `true`, a participant that cannot be reached or does not reply to the invite is skipped with a warning instead of failing the exporter startup. Skipped participants are not retried, so they receive no data until the exporter restarts. Startup still fails if none of the participants of the channel could be invited.
 
 ### Example configuration
 

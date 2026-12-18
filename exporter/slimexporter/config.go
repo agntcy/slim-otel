@@ -38,6 +38,11 @@ type ChannelsConfig struct {
 
 	// Flag to enable or disable MLS for these sessions
 	MlsEnabled bool `mapstructure:"mls-enabled"`
+
+	// If true, a participant that cannot be reached or does not reply to the
+	// invite is skipped with a warning instead of failing the exporter startup.
+	// Skipped participants are not retried.
+	SkipUnreachableParticipants bool `mapstructure:"skip-unreachable-participants"`
 }
 
 // Validate checks if the exporter configuration is valid

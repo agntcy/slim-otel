@@ -322,6 +322,12 @@ exporter-names:
 #     # Default: true
 #     mls-enabled: true
 #
+#     # Skip participants that do not reply to the invite, with a warning,
+#     # instead of failing startup. Skipped participants are not retried.
+#     # Type: bool
+#     # Default: false
+#     skip-unreachable-participants: false
+#
 #   - channel-name: "agntcy/otel/channel-traces"
 #     signal: traces
 #     participants:
