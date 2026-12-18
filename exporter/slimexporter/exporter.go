@@ -5,7 +5,9 @@ package slimexporter
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/collector/component"
@@ -33,6 +35,12 @@ type slimExporter struct {
 	connID     uint64
 	sessions   *slimcommon.SessionsList
 	cancelFunc context.CancelFunc
+
+	// sessions created by this exporter, set in start() before the
+	// reconcile goroutine is launched
+	managed []managedChannel
+	// tracks the background goroutines
+	wg sync.WaitGroup
 }
 
 // createApp creates a new slim application and connects to the SLIM server
@@ -125,7 +133,7 @@ func createSessionsAndInvite(
 				inviteErr = fmt.Errorf("failed to invite participant %s for channel %s: %w", participant, channel, invErr)
 			}
 			if inviteErr != nil {
-				if !config.SkipUnreachableParticipants {
+				if !config.skipUnreachable() {
 					return inviteErr
 				}
 				logger.Warn("Skipping participant that could not be invited",
@@ -147,6 +155,16 @@ func createSessionsAndInvite(
 		if err != nil {
 			return fmt.Errorf("failed to add session for channel %s: %w", channel, err)
 		}
+		sessionID, err := session.SessionId()
+		if err != nil {
+			return fmt.Errorf("failed to get the session id for channel %s: %w", channel, err)
+		}
+		e.managed = append(e.managed, managedChannel{
+			session: session,
+			id:      sessionID,
+			signal:  signalType,
+			config:  config,
+		})
 
 		logger.Info("Created session and invited participants",
 			zap.String("signal", string(e.signalType)),
@@ -227,7 +245,12 @@ func (e *slimExporter) start(ctx context.Context, _ component.Host) error {
 
 	// start to listen for incoming sessions
 	logger.Info("Start to listen for new sessions", zap.String("signal", string(e.signalType)))
-	go listenForSessions(listenerCtx, e)
+	e.wg.Go(func() { listenForSessions(listenerCtx, e) })
+
+	// keep the configured participants in the channels
+	if interval := e.config.ParticipantsCheckInterval; interval > 0 && len(e.managed) > 0 {
+		e.wg.Go(func() { e.reconcileParticipants(listenerCtx, interval) })
+	}
 
 	return nil
 }
@@ -241,6 +264,20 @@ func (e *slimExporter) shutdown(ctx context.Context) error {
 	if e.cancelFunc != nil {
 		e.cancelFunc()
 	}
+	// wait for the background goroutines, they must not use the app once
+	// destroyed. Invites and removals are blocking calls that cannot be
+	// canceled, so do not wait longer than the shutdown deadline.
+	done := make(chan struct{})
+	go func() {
+		e.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		logger.Warn("Timed out waiting for the background tasks to stop",
+			zap.String("signal", string(e.signalType)))
+	}
 
 	// remove all sessions
 	e.sessions.DeleteAll(ctx, e.app)
@@ -253,20 +290,18 @@ func (e *slimExporter) shutdown(ctx context.Context) error {
 
 // publishData sends data to all sessions and removes closed ones
 func (e *slimExporter) publishData(ctx context.Context, data []byte) error {
-	closedSessions, err := e.sessions.PublishToAll(ctx, data)
-	if err != nil {
-		return err
-	}
+	closedSessions, publishErr := e.sessions.PublishToAll(ctx, data)
 
-	// Remove closed sessions after iteration
+	// Remove closed sessions after iteration, even if publishing to some
+	// sessions failed
 	for _, id := range closedSessions {
 		slimcommon.LoggerFromContextOrDefault(ctx).Info("Removing closed session", zap.Uint32("session_id", id))
 		if _, err := e.sessions.RemoveSessionByID(ctx, id); err != nil {
-			return err
+			publishErr = errors.Join(publishErr, err)
 		}
 	}
 
-	return nil
+	return publishErr
 }
 
 // pushTraces exports trace data

@@ -300,6 +300,14 @@ exporter-names:
 # SLIM CHANNEL CONFIGURATION
 # ============================================================================
 
+# How often to check that the configured participants are online members of
+# the channels, and invite again the ones that are not (optional).
+# A participant that died without leaving the group is detected only after a
+# message to it could not be delivered.
+# Type: duration
+# Default: 1m (0 disables the check)
+# participants-check-interval: 1m
+
 # SLIM channels to create and manage (optional)
 # If omitted, the exporter will wait for channel invitations from other participants
 # channels:
@@ -323,10 +331,11 @@ exporter-names:
 #     mls-enabled: true
 #
 #     # Skip participants that do not reply to the invite, with a warning,
-#     # instead of failing startup. Skipped participants are not retried.
+#     # instead of failing startup. Skipped participants are invited again by
+#     # the participants check (participants-check-interval).
 #     # Type: bool
-#     # Default: false
-#     skip-unreachable-participants: false
+#     # Default: true
+#     skip-unreachable-participants: true
 #
 #   - channel-name: "agntcy/otel/channel-traces"
 #     signal: traces

@@ -68,15 +68,14 @@ func (me *MetricExporter) Export(ctx context.Context, rm *metricdata.ResourceMet
 
 	// Publish to all metrics sessions
 	closedSessions, err := me.sessions.PublishToAll(ctx, data)
-	if err != nil {
-		return fmt.Errorf("failed to publish data: %w", err)
+
+	// Remove closed sessions, even if publishing to some sessions failed
+	for _, sessionID := range closedSessions {
+		_, _ = me.sessions.RemoveSessionByID(ctx, sessionID)
 	}
 
-	// Remove closed sessions
-	if len(closedSessions) > 0 {
-		for _, sessionID := range closedSessions {
-			_, _ = me.sessions.RemoveSessionByID(ctx, sessionID)
-		}
+	if err != nil {
+		return fmt.Errorf("failed to publish data: %w", err)
 	}
 
 	return nil

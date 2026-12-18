@@ -327,9 +327,15 @@ Channels can also be configured. Each channel supports the following settings:
 - `signal` (required): The signal type (`traces`, `metrics`, or `logs`).
 - `participants` (required): Array of participant identifiers to invite.
 - `mls-enabled` (default: `false`): Enable MLS encryption for the channel.
-- `skip-unreachable-participants` (default: `false`): Skip participants that do not
+- `skip-unreachable-participants` (default: `true`): Skip participants that do not
   reply to the invite (with a warning) instead of failing startup. Skipped
-  participants are not retried until the exporter restarts.
+  participants are invited again by the periodic participants check (see below),
+  or only at restart if the check is disabled. Set it to `false` to fail startup
+  when a participant cannot be invited.
+
+The exporter also periodically checks that the configured participants are online
+members of each channel and invites again the ones that are not. This is controlled by
+`participants-check-interval` (default: `1m`, `0` disables), set next to `channels`.
 
 #### Configuring the Receiver Collector
 

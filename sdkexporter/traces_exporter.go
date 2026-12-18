@@ -52,12 +52,14 @@ func (c *slimTraceClient) UploadTraces(ctx context.Context, protoSpans []*tracep
 	}
 
 	closedSessions, err := c.sessions.PublishToAll(ctx, data)
-	if err != nil {
-		return fmt.Errorf("failed to publish data: %w", err)
-	}
 
+	// Remove closed sessions, even if publishing to some sessions failed
 	for _, sessionID := range closedSessions {
 		_, _ = c.sessions.RemoveSessionByID(ctx, sessionID)
+	}
+
+	if err != nil {
+		return fmt.Errorf("failed to publish data: %w", err)
 	}
 
 	return nil

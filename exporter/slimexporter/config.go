@@ -6,6 +6,7 @@ package slimexporter
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/agntcy/slim-otel/slimconfig"
 )
@@ -23,6 +24,11 @@ type Config struct {
 
 	// List of sessions/channels to create
 	Channels []ChannelsConfig `mapstructure:"channels"`
+
+	// How often to check that the configured participants are online members
+	// of the channels, and invite again the ones that are not. 0 disables the
+	// check.
+	ParticipantsCheckInterval time.Duration `mapstructure:"participants-check-interval"`
 }
 
 // ChannelsConfig defines configuration for SLIM channels
@@ -39,14 +45,26 @@ type ChannelsConfig struct {
 	// Flag to enable or disable MLS for these sessions
 	MlsEnabled bool `mapstructure:"mls-enabled"`
 
-	// If true, a participant that cannot be reached or does not reply to the
-	// invite is skipped with a warning instead of failing the exporter startup.
-	// Skipped participants are not retried.
-	SkipUnreachableParticipants bool `mapstructure:"skip-unreachable-participants"`
+	// If true (the default when unset), a participant that cannot be reached or
+	// does not reply to the invite is skipped with a warning instead of failing
+	// the exporter startup. Skipped participants are invited again by the
+	// periodic participants check (see ParticipantsCheckInterval).
+	SkipUnreachableParticipants *bool `mapstructure:"skip-unreachable-participants"`
+}
+
+// skipUnreachable reports whether unreachable participants must be skipped.
+// A pointer is used because a per-channel default cannot be set in the
+// default config: unset means true.
+func (c ChannelsConfig) skipUnreachable() bool {
+	return c.SkipUnreachableParticipants == nil || *c.SkipUnreachableParticipants
 }
 
 // Validate checks if the exporter configuration is valid
 func (cfg *Config) Validate() error {
+	if cfg.ParticipantsCheckInterval < 0 {
+		return errors.New("participants-check-interval cannot be negative")
+	}
+
 	if cfg.SharedSecret == "" {
 		return errors.New("missing shared secret")
 	}

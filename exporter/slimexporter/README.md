@@ -26,7 +26,21 @@ Each channel in the `channels` array supports the following configuration:
 - `signal` (required): The signal type for this channel. Valid values are `traces`, `metrics`, or `logs`. Each channel handles one signal type.
 - `participants` (required): An array of participant identifiers to invite to the channel.
 - `mls-enabled` (default = `false`): Flag to enable or disable MLS (Message Layer Security) encryption for this channel.
-- `skip-unreachable-participants` (default = `false`): If `true`, a participant that cannot be reached or does not reply to the invite is skipped with a warning instead of failing the exporter startup. Skipped participants are not retried, so they receive no data until the exporter restarts. Startup still fails if none of the participants of the channel could be invited.
+- `skip-unreachable-participants` (default = `true`): If `true`, a participant that cannot be reached or does not reply to the invite is skipped with a warning instead of failing the exporter startup. Skipped participants are invited again by the periodic participants check (see below); if the check is disabled (`participants-check-interval: 0`) they receive no data until the exporter restarts. Set it to `false` to fail the exporter startup as soon as one participant cannot be invited. Even when `true`, startup fails if none of the participants of the channel could be invited.
+
+### Participants check
+
+Every `participants-check-interval` (default `1m`, `0` disables) the exporter checks the channels it created and
+makes sure every configured participant is an online member:
+
+- an online member is left alone;
+- a participant that is not a member (skipped at startup, or evicted) is invited;
+- an offline member is removed and invited again (SLIM refuses to invite a participant that is already in the group,
+  even when it is offline).
+
+Failures are logged and retried at the next check. Note that a participant that dies without leaving the group is
+reported as offline only after a message to it could not be delivered, so the exporter needs to be sending data to
+notice it.
 
 ### Example configuration
 

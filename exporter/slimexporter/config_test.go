@@ -6,6 +6,7 @@ package slimexporter
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/collector/confmap"
 
@@ -486,27 +487,60 @@ func TestConfig_Validate_MultipleChannelsWithError(t *testing.T) {
 }
 
 func TestChannelsConfig_SkipUnreachableParticipants(t *testing.T) {
-	raw := map[string]any{
-		"channel-name":                  "agntcy/test/channel",
-		"signal":                        "traces",
-		"participants":                  []any{"agntcy/test/p1"},
-		"skip-unreachable-participants": true,
+	tests := []struct {
+		name  string
+		value any // nil: option not set
+		want  bool
+	}{
+		{name: "default is true", value: nil, want: true},
+		{name: "explicit true", value: true, want: true},
+		{name: "explicit false", value: false, want: false},
 	}
 
-	var got ChannelsConfig
-	if err := confmap.NewFromStringMap(raw).Unmarshal(&got); err != nil {
-		t.Fatalf("Unmarshal() unexpected error = %v", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raw := map[string]any{
+				"channel-name": "agntcy/test/channel",
+				"signal":       "traces",
+				"participants": []any{"agntcy/test/p1"},
+			}
+			if tt.value != nil {
+				raw["skip-unreachable-participants"] = tt.value
+			}
+
+			var got ChannelsConfig
+			if err := confmap.NewFromStringMap(raw).Unmarshal(&got); err != nil {
+				t.Fatalf("Unmarshal() unexpected error = %v", err)
+			}
+			if got.skipUnreachable() != tt.want {
+				t.Errorf("skipUnreachable() = %v, want %v", got.skipUnreachable(), tt.want)
+			}
+		})
 	}
-	if !got.SkipUnreachableParticipants {
-		t.Error("SkipUnreachableParticipants = false, want true")
+}
+
+func TestConfig_ParticipantsCheckInterval(t *testing.T) {
+	cfg := createDefaultConfig().(*Config)
+	if cfg.ParticipantsCheckInterval != defaultParticipantsCheckInterval {
+		t.Errorf("default interval = %v, want %v", cfg.ParticipantsCheckInterval, defaultParticipantsCheckInterval)
 	}
 
-	delete(raw, "skip-unreachable-participants")
-	var def ChannelsConfig
-	if err := confmap.NewFromStringMap(raw).Unmarshal(&def); err != nil {
+	var got Config
+	err := confmap.NewFromStringMap(map[string]any{"participants-check-interval": "5s"}).Unmarshal(&got)
+	if err != nil {
 		t.Fatalf("Unmarshal() unexpected error = %v", err)
 	}
-	if def.SkipUnreachableParticipants {
-		t.Error("SkipUnreachableParticipants default = true, want false")
+	if got.ParticipantsCheckInterval != 5*time.Second {
+		t.Errorf("interval = %v, want 5s", got.ParticipantsCheckInterval)
+	}
+
+	cfg = &Config{
+		ConnectionConfig:          &slimconfig.ConnectionConfig{Address: "http://localhost:46357"},
+		ExporterNames:             &slimconfig.SignalNames{Traces: strPtr("test/traces")},
+		SharedSecret:              "test-secret",
+		ParticipantsCheckInterval: -time.Second,
+	}
+	if err := cfg.Validate(); err == nil {
+		t.Error("Validate() expected an error for a negative interval")
 	}
 }
