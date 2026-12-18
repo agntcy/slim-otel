@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.opentelemetry.io/collector/confmap"
+
 	"github.com/agntcy/slim-otel/slimconfig"
 )
 
@@ -480,5 +482,31 @@ func TestConfig_Validate_MultipleChannelsWithError(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestChannelsConfig_SkipUnreachableParticipants(t *testing.T) {
+	raw := map[string]any{
+		"channel-name":                  "agntcy/test/channel",
+		"signal":                        "traces",
+		"participants":                  []any{"agntcy/test/p1"},
+		"skip-unreachable-participants": true,
+	}
+
+	var got ChannelsConfig
+	if err := confmap.NewFromStringMap(raw).Unmarshal(&got); err != nil {
+		t.Fatalf("Unmarshal() unexpected error = %v", err)
+	}
+	if !got.SkipUnreachableParticipants {
+		t.Error("SkipUnreachableParticipants = false, want true")
+	}
+
+	delete(raw, "skip-unreachable-participants")
+	var def ChannelsConfig
+	if err := confmap.NewFromStringMap(raw).Unmarshal(&def); err != nil {
+		t.Fatalf("Unmarshal() unexpected error = %v", err)
+	}
+	if def.SkipUnreachableParticipants {
+		t.Error("SkipUnreachableParticipants default = true, want false")
 	}
 }

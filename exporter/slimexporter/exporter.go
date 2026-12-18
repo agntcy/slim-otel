@@ -112,17 +112,34 @@ func createSessionsAndInvite(
 			zap.String("signal", string(e.signalType)),
 			zap.String("channel", channel))
 
+		invited := make([]string, 0, len(config.Participants))
 		for _, participant := range config.Participants {
 			participantName, parseErr := slimcommon.SplitID(participant)
 			if parseErr != nil {
 				return fmt.Errorf("failed to parse participant name %s for channel %s: %w", participant, channel, parseErr)
 			}
+			var inviteErr error
 			if routeErr := e.app.SetRoute(participantName, e.connID); routeErr != nil {
-				return fmt.Errorf("failed to set route for participant %s for channel %s: %w", participant, channel, routeErr)
+				inviteErr = fmt.Errorf("failed to set route for participant %s for channel %s: %w", participant, channel, routeErr)
+			} else if invErr := session.InviteAndWait(participantName); invErr != nil {
+				inviteErr = fmt.Errorf("failed to invite participant %s for channel %s: %w", participant, channel, invErr)
 			}
-			if inviteErr := session.InviteAndWait(participantName); inviteErr != nil {
-				return fmt.Errorf("failed to invite participant %s for channel %s: %w", participant, channel, inviteErr)
+			if inviteErr != nil {
+				if !config.SkipUnreachableParticipants {
+					return inviteErr
+				}
+				logger.Warn("Skipping participant that could not be invited",
+					zap.String("signal", signalType),
+					zap.String("channel", channel),
+					zap.String("participant", participant),
+					zap.Error(inviteErr))
+				continue
 			}
+			invited = append(invited, participant)
+		}
+
+		if len(config.Participants) > 0 && len(invited) == 0 {
+			return fmt.Errorf("no participant could be invited for channel %s", channel)
 		}
 
 		// add session to the list
@@ -134,7 +151,7 @@ func createSessionsAndInvite(
 		logger.Info("Created session and invited participants",
 			zap.String("signal", string(e.signalType)),
 			zap.String("channel", channel),
-			zap.Strings("participants", config.Participants))
+			zap.Strings("participants", invited))
 	}
 
 	return nil
