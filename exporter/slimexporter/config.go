@@ -23,6 +23,12 @@ type Config struct {
 
 	// List of sessions/channels to create
 	Channels []ChannelsConfig `mapstructure:"channels"`
+
+	// MaxMessageSize is the maximum size in bytes of a single serialized OTLP
+	// message published on a SLIM session. Batches that exceed it are split
+	// recursively (by span, metric or log record) until every message fits.
+	// 0 (default) disables the limit.
+	MaxMessageSize uint64 `mapstructure:"max-message-size"`
 }
 
 // ChannelsConfig defines configuration for SLIM channels

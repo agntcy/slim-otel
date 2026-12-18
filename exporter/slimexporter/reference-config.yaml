@@ -297,6 +297,20 @@ exporter-names:
 #       max_attempts: 3
 
 # ============================================================================
+# MESSAGE SIZE LIMIT
+# ============================================================================
+
+# Maximum size in bytes of a single serialized OTLP message published on a SLIM
+# session (optional)
+# Batches larger than this are split in halves (by span, metric or log record)
+# until every message fits. A single span/metric/log record that alone exceeds
+# the limit is rejected with an error and never published. A metric is never
+# divided, so one metric with a very large number of data points can be rejected.
+# Type: uint64
+# Default: 0 (no limit)
+# max-message-size: 4194304  # 4 MiB
+
+# ============================================================================
 # SLIM CHANNEL CONFIGURATION
 # ============================================================================
 

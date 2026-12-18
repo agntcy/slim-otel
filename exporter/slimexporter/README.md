@@ -18,6 +18,8 @@ The following settings can be optionally configured:
 
 - `channels` (optional, default = `[]`): A list of channel configurations to create. When the list is empty, the exporter operates in passive mode, only listening for invitations from other participants. When channels are configured, the exporter actively creates those channels and invites participants, while also continuing to listen for incoming invitations from other participants.
 
+- `max-message-size` (optional, default = `0`): Maximum size in bytes of a single serialized OTLP message published on a SLIM session. When a batch exceeds it, the exporter splits the batch in halves (by span, metric or log record) until every message fits. A single span, metric or log record that alone exceeds the limit is rejected with an error and never published. The limit is not applied when set to `0`. Pair it with `send_batch_max_size` in the `batch` processor to avoid frequent splitting.
+
 ### Channel Configuration
 
 Each channel in the `channels` array supports the following configuration:

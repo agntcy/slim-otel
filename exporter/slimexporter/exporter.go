@@ -254,39 +254,15 @@ func (e *slimExporter) publishData(ctx context.Context, data []byte) error {
 
 // pushTraces exports trace data
 func (e *slimExporter) pushTraces(ctx context.Context, td ptrace.Traces) error {
-	logger := slimcommon.LoggerFromContextOrDefault(ctx)
-	marshaler := ptrace.ProtoMarshaler{}
-	message, err := marshaler.MarshalTraces(td)
-	if err != nil {
-		logger.Error("Failed to marshal traces to OTLP format", zap.Error(err))
-		return err
-	}
-
-	return e.publishData(ctx, message)
+	return pushBounded(ctx, e, td, tracesOps)
 }
 
 // pushMetrics exports metrics data
 func (e *slimExporter) pushMetrics(ctx context.Context, md pmetric.Metrics) error {
-	logger := slimcommon.LoggerFromContextOrDefault(ctx)
-	marshaler := pmetric.ProtoMarshaler{}
-	message, err := marshaler.MarshalMetrics(md)
-	if err != nil {
-		logger.Error("Failed to marshal metrics to OTLP format", zap.Error(err))
-		return err
-	}
-
-	return e.publishData(ctx, message)
+	return pushBounded(ctx, e, md, metricsOps)
 }
 
 // pushLogs exports logs data
 func (e *slimExporter) pushLogs(ctx context.Context, ld plog.Logs) error {
-	logger := slimcommon.LoggerFromContextOrDefault(ctx)
-	marshaler := plog.ProtoMarshaler{}
-	message, err := marshaler.MarshalLogs(ld)
-	if err != nil {
-		logger.Error("Failed to marshal logs to OTLP format", zap.Error(err))
-		return err
-	}
-
-	return e.publishData(ctx, message)
+	return pushBounded(ctx, e, ld, logsOps)
 }
